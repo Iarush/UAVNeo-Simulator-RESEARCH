@@ -31,7 +31,7 @@ Response (Python -> Unity), header byte value 41:
     [comX: float32][comY: float32][comZ: float32]
     [principalIxx: float32][principalIyy: float32][principalIzz: float32]
     [quatX: float32][quatY: float32][quatZ: float32][quatW: float32]
-    [armLength: float32]   -- avg distance from COM to motor nodes (name starts with "motor")
+    [armLength: float32]   -- avg distance from COM to the motor nodes (type 0)
     Total: 1 + 3*4 + 3*4 + 4*4 + 1*4 = 45 bytes
 
     principalIxx/Iyy/Izz map directly to Rigidbody.inertiaTensor.
@@ -46,7 +46,7 @@ distinct from drone_core's own Header.error=0, since this is a separate
 protocol channel):
     [header: uint8 = 255]
     [messageByteCount: uint32, little-endian]
-    [messageUtf8: messageByteCount bytes]
+    [messageUtf8: messageByteCount bytes]   -- never empty, at most 1024 bytes
 
 BUNDLED COPY: this file was copied from the MassCompose repo
 (src/mass-properties/udp_listener.py) into UAVSim, which launches it from a
@@ -54,7 +54,19 @@ bundled Python (see MassServiceLauncher.cs). Differences from that original:
   * binds 127.0.0.1 instead of 0.0.0.0 (Unity only uses loopback, and a
     wildcard bind is what normally triggers the Windows Firewall prompt)
   * optional --parent-pid: exit when that process (Unity) exits, so a crashed
-    Unity cannot leave the service running
+    Unity cannot leave the service running. Only "no such process" counts as
+    exited; if the parent cannot be watched for another reason the service
+    warns and keeps running without the watch.
+  * stricter request checks, each answered with a 255 error: node types
+    outside 0-3, a node count that does not match the bytes that follow
+    (truncated or trailing bytes), a path that is not a .stl file, a UNC or
+    device path (\\\\server\\..., //server/..., \\\\?\\..., \\\\.\\...), a file over
+    MAX_FILE_BYTES, and an STL with no triangles or more than MAX_TRIANGLES
+    (checked from the file header before the slow mesh load, so the reply
+    arrives well inside Unity's 5 s timeout)
+  * error messages are never empty, read as plain sentences for the common
+    cases, and are capped at MAX_ERROR_MESSAGE_BYTES
+  * a send or receive error (OSError) is logged and never stops the server
 The wire format is unchanged.
 """
 
@@ -81,6 +93,45 @@ HEADER_ERROR = 255
 LISTEN_IP = "127.0.0.1"
 LISTEN_PORT = 5070
 
+# Fail-fast limits, checked before the slow mesh load. Unity gives up after
+# 5 s; on a 2026 dev machine a 327,680-triangle STL took 4.4 s end to end and
+# 1,310,720 took 21 s, so 250,000 leaves margin for slower student PCs.
+MAX_TRIANGLES = 250_000
+MAX_FILE_BYTES = 100 * 1024 * 1024
+
+# Error replies are capped so a long message (a long path echoed back, say)
+# can never exceed the UDP datagram limit and make sendto fail.
+MAX_ERROR_MESSAGE_BYTES = 1024
+
+NODE_TYPE_LABELS = {0: "motor", 1: "battery", 2: "flight_controller", 3: "companion_computer"}
+NODE_BYTES = 17
+
+
+def _log(line: str) -> None:
+    """print() that cannot raise: stdout redirected by Unity may not be UTF-8,
+    and a non-ASCII path in a log line must never take the server down."""
+    try:
+        print(line, flush=True)
+    except Exception:
+        try:
+            print(line.encode("ascii", "backslashreplace").decode("ascii"), flush=True)
+        except Exception:
+            pass
+
+
+class RequestError(ValueError):
+    """A request this service refuses. Its message is sent to Unity as is."""
+
+
+def _read(data: bytes, offset: int, fmt: str, what: str) -> tuple:
+    size = struct.calcsize(fmt)
+    if offset + size > len(data):
+        raise RequestError(
+            f"Malformed request: truncated while reading the {what} "
+            f"(needs {size} bytes at byte {offset + 1}, packet has {len(data) + 1})"
+        )
+    return struct.unpack_from(fmt, data, offset)
+
 
 def _parse_request(data: bytes) -> tuple:
     """
@@ -88,51 +139,133 @@ def _parse_request(data: bytes) -> tuple:
     which the caller has already read/checked).
 
     Returns: (density: float, stl_path: str, nodes: list[PointMass])
-    Raises: struct.error or IndexError if the payload is malformed/truncated,
-            or ValueError if a node's mass is negative or non-finite --
-            PointMass rejects those at construction, which is stricter than
-            this parser used to be (a NaN mass off the wire previously
-            travelled all the way into the response as a NaN payload).
+    Raises: RequestError if the payload is malformed: truncated, trailing
+            bytes after the last node, a path that is not UTF-8, a node type
+            outside 0-3, or a node mass or position PointMass refuses
+            (negative or non-finite mass, non-finite position).
     """
     offset = 0
 
-    [density] = struct.unpack_from("<f", data, offset)
+    [density] = _read(data, offset, "<f", "density")
     offset += 4
 
-    [path_byte_count] = struct.unpack_from("<I", data, offset)
+    [path_byte_count] = _read(data, offset, "<I", "STL path length")
     offset += 4
 
-    stl_path_bytes = data[offset:offset + path_byte_count]
-    if len(stl_path_bytes) != path_byte_count:
-        raise ValueError(
-            f"Truncated STL path: expected {path_byte_count} bytes, got {len(stl_path_bytes)}"
+    if path_byte_count > len(data) - offset:
+        raise RequestError(
+            f"Malformed request: STL path length says {path_byte_count} bytes, "
+            f"but only {len(data) - offset} bytes follow"
         )
-    stl_path = stl_path_bytes.decode("utf-8")
+    try:
+        stl_path = data[offset:offset + path_byte_count].decode("utf-8")
+    except UnicodeDecodeError:
+        raise RequestError("Malformed request: the STL path is not valid UTF-8") from None
     offset += path_byte_count
 
-    [node_count] = struct.unpack_from("<I", data, offset)
+    [node_count] = _read(data, offset, "<I", "node count")
     offset += 4
 
-    NODE_TYPE_LABELS = {0: "motor", 1: "battery", 2: "flight_controller", 3: "companion_computer"}
+    # Unity writes exactly header + fields + node_count * 17 bytes, no padding
+    # (CustomFrameLoader.BuildRequest returns MemoryStream.ToArray()), so any
+    # mismatch means the two sides disagree about the format.
+    remaining = len(data) - offset
+    if node_count * NODE_BYTES != remaining:
+        raise RequestError(
+            f"Malformed request: node count says {node_count} nodes "
+            f"({node_count * NODE_BYTES} bytes), but {remaining} bytes follow"
+        )
 
     nodes = []
     for i in range(node_count):
-        [node_type] = struct.unpack_from("<B", data, offset)
-        offset += 1
-
-        chunk = data[offset:offset + 16]
-        if len(chunk) != 16:
-            raise ValueError(
-                f"Truncated node data at node index {i}: expected 16 bytes, got {len(chunk)}"
+        node_type, x, y, z, mass = struct.unpack_from("<Bffff", data, offset)
+        offset += NODE_BYTES
+        label = NODE_TYPE_LABELS.get(node_type)
+        if label is None:
+            raise RequestError(
+                f"Node {i + 1} has unknown type {node_type}; expected 0 (motor), "
+                "1 (battery), 2 (flight controller) or 3 (companion computer)"
             )
-        x, y, z, mass = struct.unpack("<ffff", chunk)
-        label = NODE_TYPE_LABELS.get(node_type, f"unknown_type_{node_type}")
-        nodes.append(
-            PointMass(position=[x, y, z], mass=mass, name=f"{label}_{i}")
-        )
-        offset += 16
+        try:
+            nodes.append(PointMass(position=[x, y, z], mass=mass, name=f"{label}_{i}"))
+        except ValueError as e:
+            raise RequestError(f"Node {i + 1} ({label}): {e}") from None
 
     return density, stl_path, nodes
+
+
+def _check_stl_path(stl_path: str) -> None:
+    """Refuses anything but a local, existing .stl file, before it is opened."""
+    if not stl_path.strip():
+        raise RequestError("No STL path was given")
+    if stl_path.startswith(("\\\\", "//")):
+        # UNC (\\server\share) and device (\\?\, \\.\) paths. Opening a UNC
+        # path makes Windows try to authenticate to that server.
+        raise RequestError(
+            f"STL path '{stl_path}' is a network or device path; copy the "
+            "file to a local drive and choose it there"
+        )
+    if os.path.splitext(stl_path)[1].lower() != ".stl":
+        raise RequestError(f"'{stl_path}' is not a .stl file")
+    if not os.path.exists(stl_path):
+        raise RequestError(f"STL file not found: '{stl_path}'")
+    if not os.path.isfile(stl_path):
+        raise RequestError(f"STL path is not a file: '{stl_path}'")
+
+
+def _count_ascii_facets(f, chunk_bytes: int = 1 << 20) -> int:
+    """Counts 'endfacet' keywords (case-insensitive) in an open binary file."""
+    keyword = b"endfacet"
+    count = 0
+    tail = b""
+    while True:
+        chunk = f.read(chunk_bytes)
+        if not chunk:
+            return count
+        block = tail + chunk.lower()
+        count += block.count(keyword)
+        # Keep the last len-1 bytes so a keyword split across chunks is
+        # counted once: a whole keyword cannot fit in them, so none is
+        # counted twice.
+        tail = block[-(len(keyword) - 1):]
+
+
+def _count_stl_triangles(stl_path: str) -> int:
+    """
+    Triangle count of an STL without loading the mesh.
+
+    Binary STL: an 80-byte header, a uint32 triangle count, then 50 bytes per
+    triangle, so a file of exactly 84 + 50*n bytes is binary with n
+    triangles. Anything else is read as ASCII and its facets are counted.
+    """
+    size = os.path.getsize(stl_path)
+    if size > MAX_FILE_BYTES:
+        raise RequestError(
+            f"STL file is {size / 2**20:.1f} MB; the limit is "
+            f"{MAX_FILE_BYTES / 2**20:.0f} MB. Export at a coarser resolution "
+            "or decimate it."
+        )
+    with open(stl_path, "rb") as f:
+        head = f.read(84)
+        if len(head) == 84:
+            [n] = struct.unpack_from("<I", head, 80)
+            if size == 84 + 50 * n:
+                return n
+        f.seek(0)
+        return _count_ascii_facets(f)
+
+
+def _check_triangle_count(stl_path: str) -> None:
+    n = _count_stl_triangles(stl_path)
+    if n == 0:
+        raise RequestError(
+            f"STL file '{stl_path}' contains no triangles (empty or not a valid STL)"
+        )
+    if n > MAX_TRIANGLES:
+        raise RequestError(
+            f"STL has {n:,} triangles; the limit is {MAX_TRIANGLES:,}. "
+            "Export at a coarser resolution or decimate it."
+        )
 
 
 def _build_result_payload(payload: dict) -> bytes:
@@ -154,9 +287,39 @@ def _build_result_payload(payload: dict) -> bytes:
     )
 
 
+def _limit_message(message: str) -> bytes:
+    """UTF-8 bytes of message, never empty, at most MAX_ERROR_MESSAGE_BYTES."""
+    data = (message or "Unknown error in the mass service").encode("utf-8")
+    if len(data) <= MAX_ERROR_MESSAGE_BYTES:
+        return data
+    ellipsis = b"..."
+    # errors="ignore" drops a multi-byte character the cut split in two.
+    kept = data[:MAX_ERROR_MESSAGE_BYTES - len(ellipsis)].decode("utf-8", "ignore")
+    return kept.encode("utf-8") + ellipsis
+
+
 def _build_error_payload(message: str) -> bytes:
-    message_bytes = message.encode("utf-8")
+    message_bytes = _limit_message(message)
     return struct.pack("<BI", HEADER_ERROR, len(message_bytes)) + message_bytes
+
+
+def _describe_error(e: BaseException) -> str:
+    """A readable, never-empty message for an exception."""
+    text = str(e).strip()
+    if isinstance(e, RequestError) and text:
+        return text
+    if isinstance(e, FileNotFoundError):
+        return f"STL file not found: '{e.filename}'" if e.filename else "STL file not found"
+    if isinstance(e, PermissionError):
+        return f"No permission to read the STL file: '{e.filename}'" if e.filename else \
+            "No permission to read the STL file"
+    if isinstance(e, struct.error):
+        return f"Malformed request: {text}" if text else "Malformed request"
+    if isinstance(e, ValueError) and text:
+        # masscompose's own checks (not watertight, non-positive volume,
+        # density not finite, ...) are already written as sentences.
+        return text
+    return f"{type(e).__name__}: {text}" if text else type(e).__name__
 
 
 def handle_request(data: bytes) -> bytes:
@@ -174,8 +337,10 @@ def handle_request(data: bytes) -> bytes:
 
     try:
         density, stl_path, nodes = _parse_request(data[1:])
-        if density <= 0:
-            raise ValueError(f"density must be > 0 kg/m^3, got {density}")
+        if not density > 0:  # also catches NaN; load_mesh rejects inf
+            raise RequestError(f"density must be > 0 kg/m^3, got {density}")
+        _check_stl_path(stl_path)
+        _check_triangle_count(stl_path)
         # mesh_units is pinned to "mm" because the wire format has no units
         # field: Unity sends a path and a density, and the STL is written by
         # the student's CAD export in millimetres. Declaring it here rather
@@ -190,8 +355,11 @@ def handle_request(data: bytes) -> bytes:
         # non-watertight meshes, etc. should all reach the client as a
         # readable error message rather than silently crashing this
         # long-running server process.
-        traceback.print_exc()
-        return _build_error_payload(str(e))
+        if not isinstance(e, RequestError):
+            traceback.print_exc()
+        message = _describe_error(e)
+        _log(f">> Request refused: {message}")
+        return _build_error_payload(message)
 
 
 def _suppress_udp_conn_reset(sock: socket.socket) -> None:
@@ -267,15 +435,18 @@ def _suppress_udp_conn_reset(sock: socket.socket) -> None:
               f"relying on the ConnectionResetError handler instead")
 
 
-def _wait_for_process_exit(pid: int) -> None:
+def _wait_for_process_exit(pid: int) -> bool:
     """
-    Blocks until process `pid` has exited (or returns at once if it does not
-    exist).
+    Blocks until process `pid` has exited. Returns True when it has exited
+    (or never existed), False when it cannot be watched; the caller then
+    keeps running without the watch rather than exiting on a guess.
 
     Windows: opens a SYNCHRONIZE handle and waits on it. Holding the handle
     pins the process object, so a recycled PID cannot be mistaken for the
-    original parent. Do NOT use os.kill(pid, 0) here: on Windows signal 0 is
-    CTRL_C_EVENT, not an existence check.
+    original parent. Only ERROR_INVALID_PARAMETER (87) from OpenProcess
+    means "no such process"; any other failure (access denied, for
+    instance) means the parent may well be alive. Do NOT use os.kill(pid, 0)
+    here: on Windows signal 0 is CTRL_C_EVENT, not an existence check.
 
     Elsewhere: polls os.kill(pid, 0) every 2 s.
     """
@@ -285,6 +456,8 @@ def _wait_for_process_exit(pid: int) -> None:
 
         SYNCHRONIZE = 0x00100000
         INFINITE = 0xFFFFFFFF
+        WAIT_OBJECT_0 = 0x00000000
+        ERROR_INVALID_PARAMETER = 87
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
         kernel32.OpenProcess.restype = wintypes.HANDLE
@@ -293,17 +466,32 @@ def _wait_for_process_exit(pid: int) -> None:
 
         handle = kernel32.OpenProcess(SYNCHRONIZE, False, pid)
         if not handle:
-            return
-        kernel32.WaitForSingleObject(handle, INFINITE)
-        return
+            error = ctypes.get_last_error()
+            if error == ERROR_INVALID_PARAMETER:
+                return True
+            _log(f">> WARNING: cannot watch parent process {pid} "
+                 f"(OpenProcess failed, GetLastError={error}); running without "
+                 f"the parent watch")
+            return False
+        result = kernel32.WaitForSingleObject(handle, INFINITE)
+        if result == WAIT_OBJECT_0:
+            return True
+        _log(f">> WARNING: waiting on parent process {pid} failed "
+             f"(WaitForSingleObject={result:#x}, GetLastError={ctypes.get_last_error()}); "
+             f"running without the parent watch")
+        return False
 
     while True:
         try:
             os.kill(pid, 0)
         except ProcessLookupError:
-            return
+            return True
         except PermissionError:
             pass  # exists, owned by someone else
+        except OSError as e:
+            _log(f">> WARNING: cannot watch parent process {pid} ({e}); "
+                 f"running without the parent watch")
+            return False
         time.sleep(2.0)
 
 
@@ -314,8 +502,9 @@ def _start_parent_watch(pid: int) -> None:
     than sys.exit, which would only end the watcher thread.
     """
     def watch() -> None:
-        _wait_for_process_exit(pid)
-        print(f">> Parent process {pid} has exited; shutting down.", flush=True)
+        if not _wait_for_process_exit(pid):
+            return
+        _log(f">> Parent process {pid} has exited; shutting down.")
         os._exit(0)
 
     threading.Thread(target=watch, name="parent-watch", daemon=True).start()
@@ -334,22 +523,31 @@ def run_server() -> None:
         try:
             data, addr = sock.recvfrom(65535)
         except ConnectionResetError:
-            print(">> (debug) ignored stale ConnectionResetError from a closed client")
+            _log(">> (debug) ignored stale ConnectionResetError from a closed client")
+            continue
+        except OSError as e:
+            # Any other receive error is logged, never fatal. The short sleep
+            # stops a persistent error from spinning this loop at full CPU.
+            _log(f">> WARNING: recvfrom failed ({e!r}); still listening")
+            time.sleep(0.1)
             continue
 
-        print(f">> Received {len(data)} bytes from {addr}")
+        _log(f">> Received {len(data)} bytes from {addr}")
         response = handle_request(data)
 
         # Same story on the way out: the client may already be gone by the time
-        # we reply (Unity stopped, scene reloaded). Losing one reply is fine;
-        # dying is not.
+        # we reply (Unity stopped, scene reloaded), or the send may fail for
+        # another reason. Losing one reply is fine; dying is not.
         try:
             sock.sendto(response, addr)
         except ConnectionResetError:
-            print(f">> (debug) client {addr} went away before the reply was sent")
+            _log(f">> (debug) client {addr} went away before the reply was sent")
+            continue
+        except OSError as e:
+            _log(f">> WARNING: could not send {len(response)} bytes to {addr} ({e!r})")
             continue
 
-        print(f">> Sent {len(response)} bytes to {addr}")
+        _log(f">> Sent {len(response)} bytes to {addr}")
 
 
 if __name__ == "__main__":

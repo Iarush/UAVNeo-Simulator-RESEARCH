@@ -214,7 +214,13 @@ public class CustomFrameLoader : MonoBehaviour
                         return false;
                     }
 
-                    Debug.LogError(Encoding.UTF8.GetString(response, 5, (int)messageLength));
+                    string message = Encoding.UTF8.GetString(response, 5, (int)messageLength).Trim();
+                    if (message.Length == 0)
+                        message = "(no message)";
+                    char last = message[message.Length - 1];
+                    if (last != '.' && last != '!' && last != '?')
+                        message += ".";
+                    Debug.LogError($"[CustomFrameLoader] Mass-properties service error: {message} Using the default drone.");
                     return false;
                 }
 
