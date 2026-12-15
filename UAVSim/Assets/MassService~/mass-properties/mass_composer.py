@@ -12,7 +12,8 @@ transport and this consumer:
   * eigen-decomposition of the tensor into Rigidbody.inertiaTensor
   * the rotation-matrix -> quaternion conversion for
     Rigidbody.inertiaTensorRotation
-  * the motor arm length that replaces Flight.cs's hardcoded constant
+  * the motor arm length (Flight.cs uses it only in fallbacks; see
+    compute_arm_length)
 
 COORDINATE SYSTEM CONTRACT:
 All positions (the frame's center of mass, and every node's position) MUST be
@@ -26,6 +27,8 @@ from typing import List, Sequence
 
 import numpy as np
 from masscompose import MeshBody, PointMass, compose
+
+RELATIVE_EIGEN_TOLERANCE = 1e-9
 
 
 def to_unity_principal_axes(inertia_tensor) -> dict:
@@ -51,8 +54,9 @@ def to_unity_principal_axes(inertia_tensor) -> dict:
 
     Raises:
         ValueError: if any eigenvalue is negative beyond a small numerical
-                    tolerance, which would indicate a bug upstream (moment
-                    of inertia can never be physically negative).
+                    tolerance (relative to the largest moment), which would
+                    indicate a bug upstream (moment of inertia can never be
+                    physically negative).
     """
     I = np.array(inertia_tensor, dtype=np.float64)
 
@@ -65,7 +69,11 @@ def to_unity_principal_axes(inertia_tensor) -> dict:
 
     eigenvalues, eigenvectors = np.linalg.eigh(I)  # eigh: for symmetric matrices, returns ascending eigenvalues
 
-    tolerance = -1e-6 * max(1.0, np.abs(eigenvalues).max())
+    # Relative to the tensor's own scale: a drone's moments are ~1e-3 kg*m^2,
+    # so an absolute floor would let a "negative" moment of a whole percent
+    # through. 1e-9 matches masscompose.validate's DEFAULT_RTOL and sits far
+    # above eigh's rounding noise (~1e-16 relative).
+    tolerance = -RELATIVE_EIGEN_TOLERANCE * np.abs(eigenvalues).max()
     if np.any(eigenvalues < tolerance):
         raise ValueError(
             f"Computed a negative principal moment of inertia ({eigenvalues}), "
@@ -127,21 +135,29 @@ def _rotation_matrix_to_quaternion(R: np.ndarray) -> tuple:
 
 def compute_arm_length(system_com: List[float], nodes: Sequence[PointMass]) -> float:
     """
-    Computes the average distance from the system center of mass to every
-    node whose name starts with "motor" (case-insensitive). Used to
-    replace Flight.cs's hardcoded armLength constant with a value derived
-    from the user's actual motor placement.
+    Computes the average 3-D distance from the system center of mass to
+    every node whose name starts with "motor" (case-insensitive; the UDP
+    listener names type-0 nodes "motor_<i>").
 
-    If no nodes are named as motors, falls back to averaging over ALL
-    nodes -- better than crashing, though the caller should ideally ensure
-    motor nodes are named correctly (e.g. "motor_fr", "motor_fl", etc.)
-    upstream in the UI/C# node-placement code.
+    How Flight.cs uses it: for a custom frame, the motor allocation is built
+    from the actual propeller positions about the Rigidbody's centre of
+    mass, not from this value. armLength is only used in fallbacks: the X
+    motor layout when the four propellers cannot be found or give no
+    control authority, and the drag box when the frame has no mesh bounds.
+
+    Raises:
+        ValueError: if no node is a motor. Averaging over other nodes
+                    instead would return a number with no meaning.
     """
     com = np.array(system_com, dtype=np.float64)
     motor_nodes = [n for n in nodes if (n.name or "").lower().startswith("motor")]
-    relevant = motor_nodes if motor_nodes else nodes
+    if not motor_nodes:
+        raise ValueError(
+            "no motor nodes (type 0) were given; the arm length is the mean "
+            "distance from the centre of mass to the motors"
+        )
 
-    distances = [np.linalg.norm(np.asarray(n.position) - com) for n in relevant]
+    distances = [np.linalg.norm(np.asarray(n.position) - com) for n in motor_nodes]
     return float(np.mean(distances))
 
 
@@ -166,6 +182,7 @@ def compute_unity_payload(frame: MeshBody, nodes: Sequence[PointMass]) -> dict:
                     the node positions, and the mean of nothing is NaN -- a
                     payload Unity accepts and then behaves strangely on. This
                     is a requirement of this transport, not of the math.
+                    Also raised by compute_arm_length if no node is a motor.
     """
     if not nodes:
         raise ValueError(
