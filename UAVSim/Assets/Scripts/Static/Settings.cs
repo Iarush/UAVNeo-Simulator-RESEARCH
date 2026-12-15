@@ -76,6 +76,30 @@ public static class Settings
     public static string Username;
 
     /// <summary>
+    /// Flight-tuning slider: max tilt (deg) for keyboard/controller flight. NaN = unset, which
+    /// flies MPC_MAN_TILT_MAX from uav-neo.params. See FlightTuning.
+    /// </summary>
+    public static float FlightTiltMaxDeg = float.NaN;
+
+    /// <summary>
+    /// Flight-tuning slider: horizontal acceleration MPC_ACC_HOR (m/s^2) for keyboard/controller
+    /// flight. NaN = unset, which flies the uav-neo.params value.
+    /// </summary>
+    public static float FlightAccHor = float.NaN;
+
+    /// <summary>Flight-tuning slider: rotational inertia multiplier for keyboard/controller flight.</summary>
+    public static float FlightInertiaScale = 1f;
+
+    /// <summary>
+    /// Copies the saved flight-tuning values into FlightTuning, the one place Flight reads them.
+    /// Called by MainMenu.BeginSimulation, so a change applies from the next Begin.
+    /// </summary>
+    public static void ApplyFlightTuning()
+    {
+        FlightTuning.Set(Settings.FlightTiltMaxDeg, Settings.FlightAccHor, Settings.FlightInertiaScale);
+    }
+
+    /// <summary>
     /// The factor that the depth image is smaller than the color image along each axis.
     /// </summary>
     public static int DepthDivideFactor
@@ -95,6 +119,10 @@ public static class Settings
         Settings.HideCarsInColorCamera = Settings.defaultHideCarsInColorCamera;
         Settings.DepthRes = Settings.defaultDepthRes;
         Settings.Username = Settings.DefaultUsername;
+        Settings.FlightTiltMaxDeg = float.NaN;
+        Settings.FlightAccHor = float.NaN;
+        PlayerPrefs.DeleteKey(RemovedDragScaleKey);
+        Settings.FlightInertiaScale = 1f;
     }
 
     /// <summary>
@@ -106,6 +134,23 @@ public static class Settings
         PlayerPrefs.SetInt("HideCarsInColorCamera", System.Convert.ToInt32(Settings.HideCarsInColorCamera));
         PlayerPrefs.SetInt("DepthRes", (int)Settings.DepthRes);
         PlayerPrefs.SetString("Username", Settings.Username);
+        // Unset (NaN) tilt and acceleration are stored as a missing key, so they keep following uav-neo.params.
+        SaveOptionalFloat("FlightTiltMaxDeg", Settings.FlightTiltMaxDeg);
+        SaveOptionalFloat("FlightAccHor", Settings.FlightAccHor);
+        PlayerPrefs.DeleteKey(RemovedDragScaleKey);
+        PlayerPrefs.SetFloat("FlightInertiaScale", Settings.FlightInertiaScale);
+        PlayerPrefs.Save();
+    }
+
+    /// <summary>PlayerPrefs key of the removed drag slider; deleted wherever it could linger.</summary>
+    private const string RemovedDragScaleKey = "FlightDragScale";
+
+    private static void SaveOptionalFloat(string key, float value)
+    {
+        if (float.IsFinite(value))
+            PlayerPrefs.SetFloat(key, value);
+        else
+            PlayerPrefs.DeleteKey(key);
     }
     #endregion
 
@@ -123,5 +168,16 @@ public static class Settings
         Settings.HideCarsInColorCamera = System.Convert.ToBoolean(PlayerPrefs.GetInt("HideCarsInColorCamera", System.Convert.ToInt32(Settings.defaultHideCarsInColorCamera)));
         Settings.DepthRes = (DepthResolution)PlayerPrefs.GetInt("DepthRes", (int)Settings.defaultDepthRes);
         Settings.Username = PlayerPrefs.GetString("Username", Settings.DefaultUsername);
+
+        // Clamped on load, so a hand-edited value cannot fly a broken model.
+        Settings.FlightTiltMaxDeg = PlayerPrefs.HasKey("FlightTiltMaxDeg")
+            ? FlightTuning.ClampOrDefault(PlayerPrefs.GetFloat("FlightTiltMaxDeg"), FlightTuning.TiltMinDeg, FlightTuning.TiltMaxDeg, float.NaN)
+            : float.NaN;
+        Settings.FlightAccHor = PlayerPrefs.HasKey("FlightAccHor")
+            ? FlightTuning.ClampOrDefault(PlayerPrefs.GetFloat("FlightAccHor"), FlightTuning.AccHorMin, FlightTuning.AccHorMax, float.NaN)
+            : float.NaN;
+        // The drag slider was removed (owner 2026-12-14): drop any value an earlier build saved.
+        PlayerPrefs.DeleteKey(RemovedDragScaleKey);
+        Settings.FlightInertiaScale = FlightTuning.ClampOrDefault(PlayerPrefs.GetFloat("FlightInertiaScale", 1f), FlightTuning.InertiaScaleMin, FlightTuning.InertiaScaleMax, 1f);
     }
 }
