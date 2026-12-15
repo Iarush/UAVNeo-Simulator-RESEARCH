@@ -227,9 +227,7 @@ The labs have not been re-checked against the new physics. Flight now uses PX4-s
 
 Other open items:
 
-- Click through the import, preset and flight steps by hand.
 - Test a built player on a machine without Python, including Windows Firewall and SmartScreen behaviour.
-- Remove `DebugFrameTestSetup` and the `TestSetup` object in `Main.unity`.
 - The PyPI `masscompose` package asks for Python 3.13 or later. The bundled Python 3.13 covers the sim, but the student's own Python 3.9 environment cannot install it.
 
 ## Repository Contents
