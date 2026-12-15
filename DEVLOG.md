@@ -8,6 +8,67 @@ in CLAUDE.md and have not been checked file by file.
 
 ---
 
+## 2026-12-15 — TestSetup removed; mass service reviewed and hardened
+
+**TestSetup removal (`03f5a49`).** The inactive `TestSetup` GameObject is removed from
+`UAVSim/Assets/Scenes/Main.unity`: the GameObject, its RectTransform, its
+MonoBehaviour and the parent's `m_Children` entry. `UAVSim/Assets/Scripts/Drone/DebugFrameTestSetup.cs`
+and its `.meta` are deleted. A batchmode compile was clean, and the PlayMode test
+`Hover_ThrottleIsThrHover_DefaultDrone` (loads the menu scene, calls `BeginSimulation`)
+passed with no missing-script or fallback lines. Copies remain in `UAVSim/Assets/_Recovery/*.unity`
+and `UAVSim/Assets/_TEMP_MainSceneCheck.unity`. They are not in the build, and they now show a
+missing script.
+
+**Owner checks (reported 2026-12-15).** The owner clicked through the import, preset and
+flight steps by hand. The owner also confirmed that the import panel starts the mass service
+in a built Windows player and that the import works there. Still open for the player: a
+machine with no Python.
+
+**Mass service code review.** The two files reviewed were
+`UAVSim/Assets/MassService~/mass-properties/udp_listener.py` and `mass_composer.py`, read
+against the bundled `masscompose` 0.1.0, `CustomFrameLoader.cs`, `MassServiceLauncher.cs` and
+`Flight.cs`. Findings were reproduced through `handle_request` under the bundled interpreter.
+The review found 5 bugs:
+1. STLs above about 350k triangles took longer than the 5 s client timeout (1.31M took 21 s).
+2. A `sendto` error other than `ConnectionResetError` killed the server, and error replies
+   had no size cap.
+3. The `--parent-pid` watch exited at once when `OpenProcess` was refused, for example with
+   access denied.
+4. Error replies could be empty.
+5. Any local process could make the service read any path, UNC included.
+
+Checked and found fine: NaN or infinite density (rejected by `load_mesh`), parser limits, the
+eigen and quaternion maths (worst error 3.5e-15 over 20k tensors), the `ZUpToYUp` composition,
+and armLength with an off-centre COM (`Flight` uses it only in fallbacks).
+
+**Fixes (`d9eb51f`).** The wire protocol is unchanged.
+- `udp_listener.py`:
+  - Path checks: local `.stl` only, no UNC or device paths, file must exist.
+  - Size limits: at most 100 MB, and 1 to 250,000 triangles, counted from the binary
+    header or ASCII `endfacet` keywords before loading. 1.31M triangles is now refused in
+    0.02 s.
+  - Error replies are never empty, are readable, and are capped at 1024 bytes.
+  - Any `OSError` from send or receive is logged, and the server keeps running.
+  - The parent watch exits only on `OpenProcess` error 87 or `WAIT_OBJECT_0`.
+  - Unknown node types and requests with trailing bytes get a 255 error.
+- `mass_composer.py`: `compute_arm_length` raises with no motor nodes; the eigenvalue check
+  uses a relative tolerance; docstrings are updated.
+- `CustomFrameLoader.cs` (owner-approved, one spot): a 255 reply is logged as
+  `[CustomFrameLoader] Mass-properties service error: <message>. Using the default drone.`
+
+Verified:
+- Cube results match hand arithmetic, with the battery at the origin (COM 0,
+  0.006167/0.006167/0.010667, arm 0.212132) and at (0.1, 0, 0) (COM x 0.029412,
+  0.006167/0.009696/0.014196).
+- The real socket on port 5070 works, and the service exits 0.02 s after its parent is killed.
+- The C# change compiles clean in batchmode.
+- The bundle smoke test (from `tools/build-mass-service.ps1`) passes under the bundled
+  Python 3.13.14 with the new scripts.
+
+**Note.** The MassCompose `.venv` that `tools/build-mass-service.ps1` uses by default to run
+pip no longer exists. The existing bundle does not need it. A rebuild with `-Clean` needs
+`-BuildPython <python.exe with pip>`.
+
 ## Custom drone frame import (committed 2026-10-13 in `edc07f5`)
 
 *(from CLAUDE.md)* This section was written while this work was still uncommitted.
