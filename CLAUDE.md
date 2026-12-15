@@ -21,15 +21,15 @@ A student can **import their own drone frame (`.stl`) into UAVSim and fly it**. 
 
 ### Definition of done
 
-- [ ] Custom-drone path reaches flight from the main menu with no Editor tricks. (No longer blocked: Back is wired to `ImportPageUI.Close`. On 2026-10-13, an Editor run calling Build Drone, then `Close()`, then `BeginSimulation()` flew the 100 mm cube with the expected values. Still to do: click through it by hand.)
-- [ ] `DebugFrameTestSetup` / `TestSetup` removed; the normal gameplay route no longer touches custom-frame statics.
+- [x] Custom-drone path reaches flight from the main menu with no Editor tricks. (No longer blocked: Back is wired to `ImportPageUI.Close`. On 2026-10-13, an Editor run calling Build Drone, then `Close()`, then `BeginSimulation()` flew the 100 mm cube with the expected values. Hand click-through done by the owner, reported 2026-12-15.)
+- [x] `DebugFrameTestSetup` / `TestSetup` removed; the normal gameplay route no longer touches custom-frame statics. (Removed 2026-12-15: the `TestSetup` GameObject is gone from `Main.unity` and the script is deleted. A batchmode compile was clean, and the PlayMode test `Hover_ThrottleIsThrHover_DefaultDrone`, which loads the menu scene and calls `BeginSimulation`, passed with no missing-script or fallback lines. Copies remain only in `_Recovery/` and the untracked `_TEMP_MainSceneCheck.unity`, which are not in the build.)
 - [x] Mass sanity check passes: a known-volume cube at known density matches hand arithmetic for mass, COM and inertia. (Passed 2026-10-13 end to end through Unity: `tools/test-data/cube100.stl` at 1000 kg/m³, four 0.05 kg motors at CAD (±0.15, ±0.15, 0), battery 0.5 kg. With the battery at the origin: 1.7 kg, COM 0, moments 0.006167 / 0.006167 / 0.010667. With the battery at (0.1, 0, 0): COM x 0.02941, moments 0.006167 / 0.009696 / 0.014196. Both match hand arithmetic to the printed digits.)
-- [ ] A symmetric X-quad with correct inputs hovers without drift or climb; `Flight.cs` audited against the unbalanced/climbing symptom. (Hover part passed 2026-10-13 via Unity MCP, for the cube quad and the default drone. Over 20 s: altitude error under 2.3 mm, pitch, roll and yaw change 0.000°, drift 0.0000 m, all four motors equal at √(m·g/4/kf). Caveat: an off-centre-COM control run hovered just as perfectly, so this test cannot detect imbalance; see DEVLOG 2026-10-13. Climb part fixed 2026-10-14: gains scale with inertia, the light 1.2 kg and 0.28 kg frames that climbed away now hover (altitude error ≤ 2.5 mm, tilt 0.000°), and the default drone is bit-identical; see DEVLOG 2026-10-14. Still to do: a hand click-through.)
-- [ ] `mass_composer.py` / `udp_listener.py` are in version control and reviewed, or their location is documented and pinned. (In version control: the copies Unity runs are at `UAVSim/Assets/MassService~/mass-properties/` since `282d53c`, and `masscompose`, `numpy` and `trimesh` are pinned in `tools/mass-service-requirements.txt`. Still open: a code review.)
+- [x] A symmetric X-quad with correct inputs hovers without drift or climb; `Flight.cs` audited against the unbalanced/climbing symptom. (Hover part passed 2026-10-13 via Unity MCP, for the cube quad and the default drone. Over 20 s: altitude error under 2.3 mm, pitch, roll and yaw change 0.000°, drift 0.0000 m, all four motors equal at √(m·g/4/kf). Caveat: an off-centre-COM control run hovered just as perfectly, so this test cannot detect imbalance; see DEVLOG 2026-10-13. Climb part fixed 2026-10-14: gains scale with inertia, the light 1.2 kg and 0.28 kg frames that climbed away now hover (altitude error ≤ 2.5 mm, tilt 0.000°), and the default drone is bit-identical; see DEVLOG 2026-10-14. Hand click-through done by the owner, reported 2026-12-15.)
+- [ ] `mass_composer.py` / `udp_listener.py` are in version control and reviewed, or their location is documented and pinned. (In version control: the copies Unity runs are at `UAVSim/Assets/MassService~/mass-properties/` since `282d53c`, and `masscompose`, `numpy` and `trimesh` are pinned in `tools/mass-service-requirements.txt`. Reviewed 2026-12-15 (read-only): 5 bugs and 6 nits, none in the wire protocol or the inertia maths; the fixes are not made yet. The bugs: STLs above about 350k triangles exceed the 5 s client timeout; a `sendto` error other than `ConnectionResetError` kills the server and error replies have no size cap; the `--parent-pid` watch exits at once if `OpenProcess` is refused; error replies can be empty; any local process can make the service read any path, UNC included.)
 - [ ] Lab code and `send_pcmd` meaning unchanged; flight timing is realistic for all drones (see `.plans/real-flight-physics-spec.md`). (Lab regression is run once after all phases, owner decision 2026-10-20. Not run yet.)
-- [ ] Saving a preset writes its STL path, density and shown node rows (4–12) to disk; after restarting Unity the preset shows in the **Preset Drone config** dropdown. (Built. Verified 2026-10-13 via Unity MCP: a fresh Play session lists the saved presets, and after an Editor restart the file written by the previous Editor session listed and loaded both presets with every value. The file had been deleted and restored from an unchanged copy in between, so it was not on disk during the restart itself. Still to do: a hand click-through.)
-- [ ] Selecting a preset fills the path, density and node rows exactly as they were saved, and Begin then flies it through the same path as a hand-entered import. (Verified 2026-10-13 via Unity MCP: a 7-node preset restored every value and the row count, then Build → Back → Begin flew it at 1.850 kg with COM matching hand arithmetic. Still to do: a hand click-through.)
-- [ ] A preset whose STL file is missing or moved fails with a clear message in the panel and does not crash; the student can still re-browse and resave. (Verified 2026-10-13 via Unity MCP. Still to do: a hand click-through.)
+- [x] Saving a preset writes its STL path, density and shown node rows (4–12) to disk; after restarting Unity the preset shows in the **Preset Drone config** dropdown. (Built. Verified 2026-10-13 via Unity MCP: a fresh Play session lists the saved presets, and after an Editor restart the file written by the previous Editor session listed and loaded both presets with every value. The file had been deleted and restored from an unchanged copy in between, so it was not on disk during the restart itself. Hand click-through done by the owner, reported 2026-12-15.)
+- [x] Selecting a preset fills the path, density and node rows exactly as they were saved, and Begin then flies it through the same path as a hand-entered import. (Verified 2026-10-13 via Unity MCP: a 7-node preset restored every value and the row count, then Build → Back → Begin flew it at 1.850 kg with COM matching hand arithmetic. Hand click-through done by the owner, reported 2026-12-15.)
+- [x] A preset whose STL file is missing or moved fails with a clear message in the panel and does not crash; the student can still re-browse and resave. (Verified 2026-10-13 via Unity MCP. Hand click-through done by the owner, reported 2026-12-15.)
 
 ## Architecture
 
@@ -60,7 +60,6 @@ A student can **import their own drone frame (`.stl`) into UAVSim and fly it**. 
 - `Drone/Flight.cs` — flight model. `ApplyCustomMassProperties()` receives the computed values; `Start()` writes them onto the `Rigidbody`, sizes the motors and builds the allocation from the motor positions about the COM. Control is PX4 v1.17.0's attitude and rate loops plus allocation, sub-stepped at 250 Hz (see Flight model). The inertia gain scaling of 2026-10-14 is gone. Audited 2026-10-13, see `docs/flight-audit-2026-10-13.md`.
 - `Drone/FlightConfig.cs` — loads `StreamingAssets/Flight/uav-neo.params` and `flight-sim.json` with built-in fallbacks; holds the PX4 stock gains.
 - `Drone/PropellerSpin.cs` — propeller visuals; `SetPropellerPositions(Vector3[])` accepts FL/FR/BL/BR.
-- `Drone/DebugFrameTestSetup.cs` — temporary test harness, see Known cruft.
 - `Drone/MotorQuadrants.cs` — shared FL/FR/BL/BR contract. `ClassifyUnity` holds the one copy of the corner rule (Unity-local Y-up); `Classify` converts from CAD Z-up and calls it; `TryValidateMotorLayout` is the single validator used by both the UI and `Awake()`.
 - `UI/ImportPageUI.cs` — the single hand-built custom drone panel (`CustomDroneImportPanel`): browse for STL, density entry, and the **Build Drone** button (`OnBuildDroneClicked`), which checks the STL exists and the density, calls `NodePlacementUI.TryStoreNodes`, and only then writes `SelectedSTLPath` / `SelectedDensity`. Also hosts the preset row: the **Preset Drone config** dropdown (`OnPresetSelected`) and **Save Preset** (`OnSavePresetClicked`).
 - `Drone/MassServiceLauncher.cs` — static class, creates no GameObjects. `EnsureRunning()` probes port 5070 and, if nothing answers, starts the bundled `python.exe` and polls until it is ready. It kills only the process it started, on `Application.quitting`. `Current` exposes the state for the UI.
@@ -187,7 +186,7 @@ Decided and built 2026-10-13 on branch `feature/bundled-mass-service`. Goal: the
   - The 100 mm cube at 1000 kg/m³ plus the five nodes, then Begin, gave `[CustomFrameLoader] Mass properties: com=(0,0,0) moments=(0.006167,0.006167,0.010667) armLength=0.2121`. `Flight` applied mass 1.7 kg, and the propellers moved to (±0.15, 0, ±0.15).
   - Leaving Play mode killed the service: no bundled `python.exe` was left and port 5070 was free. No errors came from the launcher.
 
-**Not yet verified:** the service started from the import panel in a built player (item 6 of Order of work lists what was checked on 2026-11-09), a machine with no Python, and Windows Firewall/SmartScreen behaviour.
+**Not yet verified:** a machine with no Python (the owner confirmed on 2026-12-15 that the import panel starts the service in a built player and the import works there), and Windows Firewall/SmartScreen behaviour.
 
 **Why this route.** Student Python is a WSL2 3.9 venv; the sim is a Windows `.exe`; PyPI `masscompose` needs Python >= 3.13 (see Architecture). A bundled interpreter needs nothing from the student's machine.
 
@@ -260,7 +259,7 @@ UAVSim/Assets/MassService~/            tilde = ignored by the Unity importer (no
 3. ~~`MassServiceLauncher`, path resolver, `ImportPageUI` hook and status line~~ (done)
 4. ~~`IPostprocessBuildWithReport` copy step~~ (done)
 5. ~~Test in the Editor~~ (passed 2026-10-13, see Verified above)
-6. **Test a built player** on a machine with no Python installed (and, if possible, one not previously used for development). Partly done 2026-11-09: a Windows player built with the Unity CLI contains the bundle (`python.exe`, `udp_listener.py`); `UAVSim.exe` launched and stayed running; the bundled `python.exe` started from the build folder answered the 1-byte probe with a 30-byte 255 reply, and no `python.exe` was left after it was killed. Still open: the panel starting the service in the player ("Mass service: ready"), an import and flight in the player, and a machine with no Python.
+6. **Test a built player** on a machine with no Python installed (and, if possible, one not previously used for development). Partly done 2026-11-09: a Windows player built with the Unity CLI contains the bundle (`python.exe`, `udp_listener.py`); `UAVSim.exe` launched and stayed running; the bundled `python.exe` started from the build folder answered the 1-byte probe with a 30-byte 255 reply, and no `python.exe` was left after it was killed. Owner-confirmed 2026-12-15: the panel starts the service in the player and the import works there. Still open: a machine with no Python.
 7. ~~Update `README.md` and the Visual Check step 2.1~~ (done)
 
 ## Current MVP scope
@@ -320,29 +319,7 @@ A preset is a saved copy of one import: the STL path, the density, and the fille
 
 ## Known cruft
 
-**`DebugFrameTestSetup`** (`UAVSim/Assets/Scripts/Drone/DebugFrameTestSetup.cs`) — temporary test harness; its own header says it is safe to delete once the real import UI exists (which it now does).
-
-- **Still present but INACTIVE in `UAVSim/Assets/Scenes/Main.unity`** on a GameObject named `TestSetup` (`m_IsActive: 0` in the committed scene, checked 2026-10-13), a child of `MainMenu`. While inactive, none of the injection below runs, and the default route launches with no fallback error. The notes below describe what happens if it is re-enabled.
-- `[DefaultExecutionOrder(-200)]` — runs **before** `CustomFrameLoader` (`-100`), so its values land first.
-- The scene carries a hardcoded personal path: `Main.unity:18750` → `TestSTLPath: C:\Users\Owner\Downloads\Part Studio 1 - Part 1.stl`. The C# default (`:9`) is `""`; the serialized Inspector value overrides it.
-- **Node injection is guarded** by `if (SelectedNodes.Count == 0)` (`:20`) — it only backfills an empty list.
-- **The `SelectedSTLPath` assignment is UNCONDITIONAL** (`:14-17`, guarded only against an empty `TestSTLPath`). This is the one that bites: it applies on the normal gameplay route too, not just the import route.
-- A second copy exists at `UAVSim/Assets/_Recovery/0 (1).unity:17696` (untracked, not in build).
-- **Its four motor values are authored in the wrong frame.** All have `y = 0` and vary in `x`/`z`, i.e. written as if position were Unity-style Y-up. In the CAD Z-up frame they carry zero fore/aft separation and ±0.15 m of *vertical* spread: `ConvertZUpToYUp((0.15, 0, 0.15))` = `(0.15, -0.15, 0)`. They describe a physically nonsensical quad.
-- Consequence: every motor sits on the `y == 0` boundary, so the layout guard now rejects it and **every launch falls back to the default drone**, including the normal gameplay route (the `SelectedSTLPath` assignment is unconditional). Expect the boundary error on every Play.
-- These values fed the COM and inertia tensor Python has been computing. UNVERIFIED whether this explains the unbalanced/climbing symptom.
-
-The five injected nodes (`:22-26`), positions in the Z-up service frame, metres — **literal values for parity testing**:
-
-| Type | position (x, y, z) | massKg |
-|---|---|---|
-| `Battery` | `(0, 0, 0.05)` | `0.5` |
-| `Motor` | `(0.15, 0, 0.15)` | `0.05` |
-| `Motor` | `(-0.15, 0, 0.15)` | `0.05` |
-| `Motor` | `(0.15, 0, -0.15)` | `0.05` |
-| `Motor` | `(-0.15, 0, -0.15)` | `0.05` |
-
-`TestDensity` = `1250` (C# default `:10`, and the serialized scene value at `Main.unity:18751`).
+**`DebugFrameTestSetup` / `TestSetup`: removed 2026-12-15.** The temporary harness wrote `SelectedSTLPath` unconditionally and injected five nodes authored in the wrong frame (motors on the `y == 0` boundary). It was inactive in `Main.unity` before removal. Copies of the GameObject remain in `UAVSim/Assets/_Recovery/*.unity` and `_TEMP_MainSceneCheck.unity`; they now show a missing script and are not in the build.
 
 <!-- The two sections below mirror README.md. Keep both in sync when either changes. -->
 
@@ -414,10 +391,10 @@ With the Console open during Play:
 
 **Next**
 
-> **Start here:** the audit, the hover test and the motor-corner refactor from `docs/handoff-flight-audit-and-motor-corners.md` are all done (2026-10-13/14). Fix 1 from `docs/handoff-flight-fixes.md` (inertia-scaled gains) was applied and verified on 2026-10-14. The rest of that file (Fix 2, section 7) is still drafts that each need user approval. The test cube is at `tools/test-data/cube100.stl`. Leave `TestSetup` in place for now (user decision, 2026-10-13).
+> **Start here:** the audit, the hover test and the motor-corner refactor from `docs/handoff-flight-audit-and-motor-corners.md` are all done (2026-10-13/14). Fix 1 from `docs/handoff-flight-fixes.md` (inertia-scaled gains) was applied and verified on 2026-10-14. The rest of that file (Fix 2, section 7) is still drafts that each need user approval. The test cube is at `tools/test-data/cube100.stl`.
 
 1. ~~Wire a Back button to `ImportPageUI.Close`~~ (already wired in `Main.unity`; confirmed 2026-10-13)
-2. Remove the `TestSetup` GameObject from `Main.unity`
+2. ~~Remove the `TestSetup` GameObject from `Main.unity`~~ (done 2026-12-15)
 3. ~~Audit `Flight.cs` against the unbalanced/climbing symptom~~ (audit done 2026-10-13, read-only, no code changed: `docs/flight-audit-2026-10-13.md`. Fixes it proposes are waiting on user approval. The symmetric X-quad hover test passed 2026-10-13, but an off-centre-COM control hovered just as perfectly; see DEVLOG. Climbing cause found 2026-10-14: frames with low inertia go unstable at the fixed gains, and the saturation rule then makes them climb away; see audit finding 1. **Fixed 2026-10-14** by scaling the attitude gains by inertia (`Flight.cs`, user-approved, Fix 1 only): the 1.2 kg and 0.28 kg frames now hover, and the default drone's kick traces are identical to before. See audit finding 1, "Fix applied". Still drafts needing approval: Fix 2 and section 7 of `docs/handoff-flight-fixes.md`. Still to do: a hand flight.)
 4. ~~Drone presets: `DronePresetStore.cs`, Save-as-preset button, and the **Preset Drone config** dropdown on the import panel~~ (built 2026-10-13; see Drone presets. Still to do: a hand click-through)
 5. Optional: main-menu "custom drone armed" indicator + Clear
