@@ -88,6 +88,7 @@ namespace UAVSim.Tests.PlayMode
         [UnitySetUp]
         public IEnumerator LoadSimulationOnce()
         {
+            TuningIsolation.ToDefaults();
             if (loaded)
                 yield break;
             loaded = true;

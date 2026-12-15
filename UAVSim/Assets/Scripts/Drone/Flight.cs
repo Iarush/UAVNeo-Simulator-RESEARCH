@@ -185,8 +185,24 @@ public class Flight : DroneModule
     /// </summary>
     private float tiltMaxAir;
 
-    /// <summary>MPC_MAN_TILT_MAX (deg): the send_pcmd combined-tilt clamp (D7). tiltMax is the same in rad.</summary>
+    /// <summary>MPC_MAN_TILT_MAX (deg): the send_pcmd combined-tilt clamp (D7), never changed by the
+    /// tilt slider. tiltMax is the same in rad unless keyboard flight uses a tilt slider value.</summary>
     private float manTiltMaxDeg = 15f;
+
+    // --------- Flight-tuning sliders (FlightTuning, .plans/flight-tuning-settings-spec.md) ---------
+    // The unscaled values, read once in Start(); ApplyTuning() derives tiltMax, accHor and the
+    // inertia from them for the current ControlMode. Drag is not tuned (owner 2026-12-14).
+
+    private bool tuningConfigured;
+    private float accHorPx4;          // MPC_ACC_HOR
+    private float appliedInertiaScale = 1f;
+
+    /// <summary>The tilt limit in use (deg): the tilt slider in keyboard flight, MPC_MAN_TILT_MAX otherwise.</summary>
+    public float TuningTiltDeg => this.tiltMax * Mathf.Rad2Deg;
+    /// <summary>The MPC_ACC_HOR in use (m/s^2).</summary>
+    public float TuningAccHor => this.accHor;
+    /// <summary>The inertia multiplier in use.</summary>
+    public float TuningInertiaScale => this.appliedInertiaScale;
 
     /// <summary>
     /// Smallest mode-4 velocity scale (m/s). MaxSpeed can be lowered to 0 from the keyboard, and the
@@ -341,9 +357,22 @@ public class Flight : DroneModule
     public enum ControlMode { Pcmd, PosCtl }
 
     /// <summary>
-    /// The input path, set by LevelManager when the simulation mode changes.
+    /// The input path, set by LevelManager when the simulation mode changes. Switching it re-applies
+    /// the flight-tuning sliders (FlightTuning): keyboard (PosCtl) flies them, send_pcmd the PX4
+    /// defaults. At default sliders the switch changes nothing.
     /// </summary>
-    public ControlMode Mode { get; set; } = ControlMode.Pcmd;
+    public ControlMode Mode
+    {
+        get => this.mode;
+        set
+        {
+            if (this.mode == value) return;
+            this.mode = value;
+            if (this.tuningConfigured && ApplyTuning())
+                CheckControlAuthority();
+        }
+    }
+    private ControlMode mode = ControlMode.Pcmd;
 
     /// <summary>
     /// The max speed multiplier set by the user, ranging from 0 to 1.
@@ -601,14 +630,9 @@ public class Flight : DroneModule
         this.rBody.centerOfMass = this.customCenterOfMass;
 
         // Set the inertia tensor so Unity correctly computes the rigid-body
-        // gyroscopic term (w x Iw) in Euler's rotation equations.
-        this.rBody.inertiaTensor = new Vector3(Ixx, Iyy, Izz);
-        this.rBody.inertiaTensorRotation = this.customInertiaRotation;
-
-        // Body-frame tensor R * diag(principal) * R^T, used to propagate the rate between sub-steps.
-        Matrix4x4 R = Matrix4x4.Rotate(this.customInertiaRotation);
-        this.inertiaBody = R * Matrix4x4.Scale(new Vector3(Ixx, Iyy, Izz)) * R.transpose;
-        this.inertiaBodyInverse = R * Matrix4x4.Scale(new Vector3(1f / Ixx, 1f / Iyy, 1f / Izz)) * R.transpose;
+        // gyroscopic term (w x Iw) in Euler's rotation equations. Unscaled here; the inertia
+        // slider, if any, is applied by ApplyTuning() below.
+        ApplyInertia(1f);
 
         ConfigureController();
 
@@ -621,6 +645,12 @@ public class Flight : DroneModule
 
         ConfigureMotors();
         ConfigureDrag();
+
+        // Flight-tuning sliders for the current ControlMode; later switches re-apply them (Mode).
+        this.accHorPx4 = this.accHor;
+        this.tuningConfigured = true;
+        ApplyTuning();
+
         CheckControlAuthority();
 
         // Initialize target altitude and ground reference
@@ -1564,6 +1594,56 @@ public class Flight : DroneModule
         Debug.LogWarning($"[Flight] Stability warning: {message}");
         try { LevelManager.ShowMessage(message, Color.yellow, 10f); }
         catch (System.Exception) { /* no HUD in this scene */ }
+    }
+
+    #endregion
+
+    #region Flight-tuning sliders
+
+    /// <summary>
+    /// Sets the inertia tensor (Rigidbody and the body-frame copies used between sub-steps) to the
+    /// frame's principal moments x <paramref name="scale"/>. At scale 1 these are exactly the
+    /// unscaled values.
+    /// </summary>
+    private void ApplyInertia(float scale)
+    {
+        Vector3 principal = new Vector3(this.Ixx * scale, this.Iyy * scale, this.Izz * scale);
+        this.rBody.inertiaTensor = principal;
+        this.rBody.inertiaTensorRotation = this.customInertiaRotation;
+
+        // Body-frame tensor R * diag(principal) * R^T, used to propagate the rate between sub-steps.
+        Matrix4x4 R = Matrix4x4.Rotate(this.customInertiaRotation);
+        this.inertiaBody = R * Matrix4x4.Scale(principal) * R.transpose;
+        this.inertiaBodyInverse = R * Matrix4x4.Scale(new Vector3(1f / principal.x, 1f / principal.y, 1f / principal.z)) * R.transpose;
+        this.appliedInertiaScale = scale;
+    }
+
+    /// <summary>
+    /// Applies the flight-tuning sliders for the current ControlMode (owner decision 2026-12-13):
+    /// keyboard/controller (PosCtl) flies FlightTuning, send_pcmd always flies the PX4 defaults.
+    /// Runs at Start() and at each ControlMode switch, never per frame. Each knob only scales a real
+    /// PX4 or physical value: no velocity writes, no extra forces. The send_pcmd combined-tilt clamp
+    /// keeps manTiltMaxDeg whatever the tilt slider says. Returns true if the inertia changed.
+    /// </summary>
+    private bool ApplyTuning()
+    {
+        bool keyboard = this.mode == ControlMode.PosCtl;
+        float tiltDeg = keyboard ? FlightTuning.EffectiveTiltDeg(this.manTiltMaxDeg) : this.manTiltMaxDeg;
+        float inertia = keyboard ? FlightTuning.InertiaScale : 1f;
+
+        this.tiltMax = tiltDeg * Mathf.Deg2Rad;
+        this.accHor = keyboard ? FlightTuning.EffectiveAccHor(this.accHorPx4) : this.accHorPx4;
+        if (this.stickAcceleration != null)
+            this.stickAcceleration.AccHor = this.accHor;
+
+        bool inertiaChanged = inertia != this.appliedInertiaScale;
+        if (inertiaChanged)
+            ApplyInertia(inertia);
+
+        Debug.Log($"[Flight] Tuning in use ({(keyboard ? "keyboard: flight-tuning sliders" : "send_pcmd: PX4 defaults")}): " +
+                  $"tilt {tiltDeg:F1} deg, MPC_ACC_HOR {this.accHor:F2} m/s^2, inertia x{inertia:F2}" +
+                  $"{(FlightTuning.IsDefault ? " (all sliders at default)" : "")}");
+        return inertiaChanged;
     }
 
     #endregion
