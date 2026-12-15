@@ -31,7 +31,11 @@ namespace UAVSim.Tests.PlayMode
         private string tempDir;
 
         [SetUp]
-        public void Setup() => Assert.IsNotNull(Config, "FlightConfig not found in Assembly-CSharp");
+        public void Setup()
+        {
+            Assert.IsNotNull(Config, "FlightConfig not found in Assembly-CSharp");
+            TuningIsolation.ToDefaults();
+        }
 
         [TearDown]
         public void Cleanup()

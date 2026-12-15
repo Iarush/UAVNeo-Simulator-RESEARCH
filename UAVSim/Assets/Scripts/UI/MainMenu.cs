@@ -68,6 +68,9 @@ public class MainMenu : MonoBehaviour
     /// </summary>
     public void BeginSimulation()
     {
+        // The saved flight-tuning sliders apply from this Begin (keyboard/controller flight only).
+        Settings.ApplyFlightTuning();
+
         // Cache the current level and collection indices so we remember them the next time we load the main menu
         MainMenu.prevCollectionIndex = this.dropdowns[(int)Dropdowns.CollectionSelect].value;
         MainMenu.prevLevelIndex = this.dropdowns[(int)Dropdowns.LevelSelect].value;

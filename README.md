@@ -12,6 +12,7 @@ UAVSim is a Unity-based simulator for an educational quadrotor drone. It pairs w
 - [Changelog](#changelog)
 - [Getting Started](#getting-started)
     - [Manual Flight Controls](#manual-flight-controls)
+    - [Flight Tuning Sliders](#flight-tuning-sliders)
     - [Visual Check: Drone and Propellers](#visual-check-drone-and-propellers)
 - [Research Additions: Custom Frames and Real Flight Physics](#research-additions-custom-frames-and-real-flight-physics)
 - [Repository Contents](#repository-contents)
@@ -28,6 +29,8 @@ UAVSim is a Unity-based simulator for an educational quadrotor drone. It pairs w
 See [CHANGELOG.md](./CHANGELOG.md) for a full version history. Highlights:
 
 Changes made by this research project, newest first.
+
+- **2026-12-14** - The Settings pane has three flight-tuning sliders for keyboard and controller flight: max tilt, acceleration and rotational inertia. Students can adjust how the drone turns and stops until it feels like their real drone. Python programs, labs and the autograder always fly the default PX4 values.
 
 - **2026-11-09** - A Windows build of this version is published on the `windows` branch. It includes its own Python for custom frames, so there is nothing to install, and it is what the student installer downloads. Mac and Linux builds are not made.
 
@@ -108,6 +111,21 @@ A **zoom bar** (slider) appears on screen in the flight scene. Drag it to zoom i
 
 The bar is shown while the drone is on the ground and hides once the drone launches, so it can't capture the arrow keys used for yaw. The mouse wheel and `=` / `-` keys keep zooming in flight. Zoom only moves the follow cameras, so the drone's flight and propeller animation are unchanged.
 
+### Flight Tuning Sliders
+
+**Settings** on the main menu has three sliders under **Flight tuning**. They change how the drone flies with the keyboard or a controller, so you can tune the sim by eye until it feels like your real drone. Press **Save Settings**; the values apply from the next **Begin**. **Restore Defaults** sets 15° / 3.0 m/s² / 1.00×, and **Cancel** discards your changes.
+
+| Slider | Range | Default | What it changes |
+|---|---|---|---|
+| Max tilt | 10–45° | 15° (`MPC_MAN_TILT_MAX`) | How far the drone may lean. More lean = sharper turns and quicker stops. Real PX4 position mode allows up to 45°. |
+| Acceleration | 1–8 m/s² | 3.0 (`MPC_ACC_HOR`) | How hard the sticks speed up and brake the drone. |
+| Inertia | 0.5–2× | 1.00× | How quickly the drone rotates (tilts and yaws). The effect on how far it carries is small. |
+
+- **Tilt above about 31° also needs more acceleration.** The position mode asks for at most 2 × acceleration (6 m/s² at the default 3), which is about 31° of lean. At the default acceleration, 35° and 45° fly the same.
+- At inertia 0.5× the drone can overshoot the tilt limit (up to about 24° measured with a 15° limit), because PX4's stock rate gains are tuned for the real inertia. At 2× it can overshoot by about 2°.
+- **Python programs (`send_pcmd`), labs, the autograder and races always fly the defaults**, whatever you saved. In Exploration mode, switching between keyboard and Python (START / BACK) switches between your sliders and the defaults.
+- There is no drag slider. Drag stays at its physical value: in position mode PX4 compensates drag, so a drag slider did not change how far the drone coasts.
+
 ### Visual Check: Drone and Propellers
 
 Run this check after changing the drone prefab, the flight code, or the custom-frame import, and whenever you import a new model. It confirms that the drone looks right and its propellers spin properly.
@@ -180,6 +198,7 @@ The original flight model reacted almost instantly. The new model follows PX4 v1
 - **Position control:** PX4 velocity, position and vertical loops. Released sticks brake by tilting, then hold position. The keyboard and controller fly PX4 POSCTL. `send_pcmd` keeps its existing tilt meaning.
 - **Takeoff and landing:** a physics takeoff to 1.0 m and a landing at 0.6 m/s with a land detector. Motors spin down on disarm. Custom frames get a convex `MeshCollider` for ground contact.
 - **Keyboard flight (phase 6, 2026-11-22):** the keyboard and controller fly PX4's acceleration-based position mode (`MPC_POS_MODE` 4), as the real drone does. Top speed is 10 m/s × MaxSpeed: 5 m/s at the default 0.5, 10 m/s at full. The drone leans at most 15° on every path (the real drone's `MPC_MAN_TILT_MAX`), including `send_pcmd`. A 180° turn at 5 m/s reverses the drone's direction in about 4 s. Rotor drag (PX4 Gazebo x500 coefficient) slows the drone at speed. The plan is in `.plans/posctl-yaw-reversal-spec.md`.
+- **Flight tuning sliders (2026-12-14):** max tilt, acceleration (`MPC_ACC_HOR`) and inertia × in the Settings pane, for keyboard/controller flight only (see [Flight Tuning Sliders](#flight-tuning-sliders)). `Drone/FlightTuning.cs` is the one place `Flight` reads them. Each slider only scales a real PX4 or physical value. The plan is in `.plans/flight-tuning-settings-spec.md`.
 - **Drag and stability:** quadratic drag per body axis, sized from the frame's bounds. A warning appears if the frame's control authority is outside the tested band or the rate error oscillates. `FrameStabilityEstimate.cs` gives an estimate at Build Drone.
 
 Status: phases 0 to 3 are done. Phases 4 and 5 are built and awaiting owner approval.
