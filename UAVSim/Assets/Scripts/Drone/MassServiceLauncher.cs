@@ -51,6 +51,13 @@ public static class MassServiceLauncher
     private static Process ownedProcess;
     private static TextWriter logWriter;
 
+    // True once ownedProcess has answered a probe. The service is single-threaded, so while it
+    // computes a large mesh the short probe gets no reply; an owned process that is still
+    // running and has answered before is then busy, not failed.
+    private static bool ownedWasReady;
+
+    private const string BusyMessage = "ready (busy computing mass properties)";
+
     public static Status Current
     {
         get { lock (Gate) return status; }
@@ -110,7 +117,15 @@ public static class MassServiceLauncher
         {
             if (Probe())
             {
-                SetStatus(State.Ready, "ready");
+                MarkReady();
+                return;
+            }
+
+            // A request from this Unity process (Build Drone) is waiting on the service, so it is
+            // up and busy; a probe cannot get through until that request is answered.
+            if (CustomFrameLoader.RequestInFlight)
+            {
+                SetStatus(State.Ready, BusyMessage);
                 return;
             }
 
@@ -139,7 +154,11 @@ public static class MassServiceLauncher
             }
             else
             {
-                SetStatus(State.Starting, "starting...");
+                bool wasReady;
+                lock (Gate) wasReady = ownedWasReady;
+                // Still running and answered before: busy with a request (possibly from another
+                // client), not starting. Keep the Ready state rather than flashing "starting...".
+                SetStatus(wasReady ? State.Ready : State.Starting, wasReady ? BusyMessage : "starting...");
             }
 
             WaitUntilReady(logPath);
@@ -183,6 +202,7 @@ public static class MassServiceLauncher
         {
             ownedProcess = process;
             logWriter = writer;
+            ownedWasReady = false;
         }
         Debug.Log($"[MassServiceLauncher] Started bundled mass service (pid {process.Id}). Log: {logPath}");
     }
@@ -208,8 +228,14 @@ public static class MassServiceLauncher
         {
             if (Probe())
             {
-                SetStatus(State.Ready, "ready");
+                MarkReady();
                 Debug.Log($"[MassServiceLauncher] Mass service ready after {timer.ElapsedMilliseconds} ms.");
+                return;
+            }
+
+            if (CustomFrameLoader.RequestInFlight)
+            {
+                SetStatus(State.Ready, BusyMessage);
                 return;
             }
 
@@ -226,7 +252,25 @@ public static class MassServiceLauncher
             Thread.Sleep(100);
         }
 
+        bool busy;
+        lock (Gate) busy = ownedWasReady && ownedProcess != null && !ownedProcess.HasExited;
+        if (busy)
+        {
+            SetStatus(State.Ready, BusyMessage);
+            return;
+        }
+
         Fail($"no reply on 127.0.0.1:{Port} after {ReadyTimeoutMilliseconds / 1000} s - see {logPath}");
+    }
+
+    private static void MarkReady()
+    {
+        lock (Gate)
+        {
+            if (ownedProcess != null && !ownedProcess.HasExited)
+                ownedWasReady = true;
+        }
+        SetStatus(State.Ready, "ready");
     }
 
     /// <summary>
@@ -283,6 +327,7 @@ public static class MassServiceLauncher
             writer = logWriter;
             ownedProcess = null;
             logWriter = null;
+            ownedWasReady = false;
             status = default;
         }
 
