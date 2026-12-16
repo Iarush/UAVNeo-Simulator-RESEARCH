@@ -23,8 +23,8 @@ namespace UAVSim.Tests.PlayMode
     /// MainMenu.BeginSimulation, then check load errors, mass properties (against this file's own
     /// STL integration), the zoom slider, propeller placement/size and propeller spin.
     ///
-    /// Needs the mass-properties service (udp_listener.py) on 127.0.0.1:5070; without it every
-    /// test is reported Ignored. Game code lives in Assembly-CSharp, which an asmdef cannot
+    /// Starts the bundled mass-properties service itself (MassServiceLauncher.EnsureRunning) and
+    /// waits up to 20 s for it on 127.0.0.1:5070; if it never answers, the tests fail. Game code lives in Assembly-CSharp, which an asmdef cannot
     /// reference, so game types are reached by name through the small reflection helpers below.
     /// </summary>
     public class Drone7InchTests : IPrebuildSetup
@@ -80,9 +80,10 @@ namespace UAVSim.Tests.PlayMode
             fixture = JsonUtility.FromJson<FixtureJson>(File.ReadAllText(Path.Combine(FixtureDir, "drone_7inch_nodes.json")));
             Assert.IsNotNull(fixture?.nodes);
 
+            // Self-sufficient: start the bundled service (as the import panel does); LoadSimulationOnce
+            // waits for it to answer before flying.
             if (!ServiceResponds())
-                Assert.Ignore($"Mass-properties service not answering on 127.0.0.1:{ServicePort}. " +
-                              "Start udp_listener.py (MassCompose/src/mass-properties) and run again.");
+                GameType("MassServiceLauncher").GetMethod("EnsureRunning", BindingFlags.Public | BindingFlags.Static).Invoke(null, null);
         }
 
         [UnitySetUp]
@@ -92,6 +93,12 @@ namespace UAVSim.Tests.PlayMode
             if (loaded)
                 yield break;
             loaded = true;
+
+            float serviceDeadline = Time.realtimeSinceStartup + 20f;
+            while (!ServiceResponds() && Time.realtimeSinceStartup < serviceDeadline)
+                yield return null;
+            Assert.IsTrue(ServiceResponds(), $"Bundled mass service not answering on 127.0.0.1:{ServicePort} after 20 s " +
+                          "(MassServiceLauncher.EnsureRunning; run tools/build-mass-service.ps1 if the bundle is missing).");
 
             Application.logMessageReceived += OnLog;
 

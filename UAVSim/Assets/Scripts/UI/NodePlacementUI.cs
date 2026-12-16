@@ -8,7 +8,7 @@ using UnityEngine.UI;
 /// <summary>
 /// Binds the hand-built node table on the custom drone panel: rows of typed values, inside a
 /// scroll view, that populate <see cref="CustomFrameLoader.SelectedNodes"/>.
-/// <see cref="ImportPageUI.OnBuildDroneClicked"/> calls <see cref="TryStoreNodes"/>.
+/// <see cref="ImportPageUI.OnBuildDroneClicked"/> calls <see cref="TryGetNodesForBuild"/>, then <see cref="StoreBuiltNodes"/> once the mass properties are computed.
 ///
 /// Every row that can ever be shown is built in the Editor under <see cref="nodeListContainer"/>.
 /// Add Row / Remove Row only SetActive them, always keeping the shown rows as one block at the top,
@@ -62,6 +62,10 @@ public class NodePlacementUI : MonoBehaviour
     // confirmation can never describe values that differ from what was actually stored.
     private bool showingConfirmation;
     private bool started;
+
+    // True while Build Drone's background mass-properties request runs. Live validation then
+    // keeps the Build Drone button off, so a second build cannot start on top of the first.
+    private bool buildInProgress;
 
     private void Awake()
     {
@@ -223,7 +227,7 @@ public class NodePlacementUI : MonoBehaviour
         bool valid = TryGetValidNodes(out _, out string message);
 
         if (buildDroneButton != null)
-            buildDroneButton.interactable = valid;
+            buildDroneButton.interactable = valid && !buildInProgress;
 
         if (showingConfirmation)
             return;
@@ -350,18 +354,34 @@ public class NodePlacementUI : MonoBehaviour
     /// </summary>
     public bool TryStoreNodes()
     {
-        bool valid = TryGetValidNodes(out List<CustomFrameLoader.NodeData> nodes, out string message);
-
-        if (!valid)
-        {
-            showingConfirmation = false;
-            if (infoText != null)
-                infoText.text = message;
-            if (buildDroneButton != null)
-                buildDroneButton.interactable = false;
+        if (!TryGetNodesForBuild(out List<CustomFrameLoader.NodeData> nodes))
             return false;
-        }
+        StoreBuiltNodes(nodes);
+        return true;
+    }
 
+    /// <summary>
+    /// First half of <see cref="TryStoreNodes"/>: validates the shown rows and returns them, or
+    /// shows why they are invalid. Writes nothing to the statics. Build Drone calls this, runs the
+    /// mass-properties request in the background, and calls <see cref="StoreBuiltNodes"/> only if
+    /// that succeeds.
+    /// </summary>
+    public bool TryGetNodesForBuild(out List<CustomFrameLoader.NodeData> nodes)
+    {
+        if (TryGetValidNodes(out nodes, out string message))
+            return true;
+
+        showingConfirmation = false;
+        if (infoText != null)
+            infoText.text = message;
+        if (buildDroneButton != null)
+            buildDroneButton.interactable = false;
+        return false;
+    }
+
+    /// <summary>Second half of <see cref="TryStoreNodes"/>: writes the nodes and shows the confirmation.</summary>
+    public void StoreBuiltNodes(IReadOnlyList<CustomFrameLoader.NodeData> nodes)
+    {
         CustomFrameLoader.SelectedNodes.Clear();
         foreach (CustomFrameLoader.NodeData node in nodes)
             CustomFrameLoader.SelectedNodes.Add(node);
@@ -369,7 +389,21 @@ public class NodePlacementUI : MonoBehaviour
         showingConfirmation = true;
         if (infoText != null)
             infoText.text = ConfirmationMessage;
-        return true;
+    }
+
+    /// <summary>
+    /// Turns the Build Drone button off while a build computes, and back to the live validation
+    /// result afterwards. Only sets interactable on the existing button.
+    /// </summary>
+    public void SetBuildInProgress(bool inProgress)
+    {
+        buildInProgress = inProgress;
+        if (buildDroneButton == null)
+            return;
+        if (inProgress)
+            buildDroneButton.interactable = false;
+        else
+            buildDroneButton.interactable = TryGetValidNodes(out _, out _);
     }
 
     /// <summary>
