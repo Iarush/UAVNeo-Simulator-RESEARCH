@@ -8,6 +8,63 @@ in CLAUDE.md and have not been checked file by file.
 
 ---
 
+## 2026-12-15 — Large STL imports: compute at Build Drone, 2M-triangle limit
+
+Owner request: allow STLs above the 250k-triangle limit. The owner chose "compute at Build
+Drone in the background, cache the result" plus "raise the timeout", and did not want the
+service itself sped up.
+
+**Unity**
+- `CustomFrameLoader.cs`: the protocol moved into one thread-safe, log-free
+  `TryRequestMassProperties`. The request bytes and validation are unchanged. New:
+  `MassPropertiesResult`, a `BuildKey` (path, density, nodes, file length and mtime) and a
+  static cache. `Awake()` uses the cache when the key matches, and otherwise makes a live
+  request. Timeouts: 120 s at Build Drone (background), 30 s for the blocking `Awake()`
+  fallback (was 5 s).
+- `ImportPageUI.cs` / `NodePlacementUI.cs`: Build Drone runs the request and the
+  stability-estimate STL parse on a background thread. While it runs, the button is off and
+  the status shows "Computing mass properties...". The statics and cache are written only on
+  success, and both are cleared when a build starts.
+- `FrameStabilityEstimate.cs` / `StlMeshLoader.cs`: the parse and the volume integrals moved
+  off the main thread (`StlMeshLoader.TryParseStl`, `FrameStabilityEstimate.TryComputeMoments`).
+  Results are bit-identical to the old code for the cube and the 1M mesh. Main-thread time at
+  Build Drone for 1M triangles fell from about 4.4 s to 36 ms.
+- `MassServiceLauncher.cs`: during a long compute, the service misses the 300 ms probe. It now
+  reports `ready (busy computing mass properties)` instead of failed.
+- `Flight.cs` `AddCustomFrameCollider`: convex `MeshCollider` cooking did not scale (30k
+  triangles 1.3 s, 120k 26 s, 252k 93 s, 1M over 9 min at 14 GB, on the main thread). Frames
+  over 30,000 vertices are now cooked from about 260 support points (the farthest vertex along
+  256 Fibonacci directions plus the 6 axes, after a 128² grid pre-filter). That hull has exact
+  bounds and lies inside the true hull by at most about 1 % of the frame size. 1M triangles
+  now takes 1.9 s. Smaller frames (cube, 7-inch) keep the full mesh. The collider is now
+  assigned before `convex = true`, because `AddComponent` picks up the full mesh by itself.
+  The worker made this change unrequested; it was reviewed and kept.
+
+**Python** (`udp_listener.py`): `MAX_TRIANGLES` raised from 250,000 to 2,000,000. Measured
+under the bundled Python (binary STL): 250k 2.7 s, 1M 9.7 s, 2M 17.6–22.5 s (1.24 GB), 3M
+40–66 s (2.1 GB). The rule was worst time × 3 < 120 s. `MAX_FILE_BYTES` stays at 100 MiB,
+which holds ASCII STLs to about 360k triangles (ASCII 500k took 28–69 s). The size and
+triangle-count errors now suggest exporting binary STL.
+
+**Tests** (Unity CLI, batches):
+- New `CustomFrameImportTests.cs`, category `Import`: 11/11 pass.
+  - Cube cache hit: 1.7 kg.
+  - Density changed after Build gives a live request: 2.7 kg.
+  - 1M triangles: background compute 12.7 s, Begin to first flight frame 10.2 s, hull 1.9 s,
+    parse 1.0 s.
+  - Reopening the panel during the compute never showed "fail", and the build was stored.
+  - Stability-estimate equality.
+  - Mesh-size timings.
+- `Drone7InchTests` now starts the service in `OneTimeSetUp`: 6/6. It matches 2026-11-26: yaw
+  motors FR 907.2, FL 852.0, BL 922.1, BR 867.8 rad/s (was 907.3 / 852.1 / 922.2 / 867.9);
+  split 6.4 %; swapped residual 18.400° (was 18.402°).
+- `Hover_ThrottleIsThrHover_DefaultDrone`: u 0.5000, altitude error 0.60 cm, tilt 0.000°.
+
+**Still open:** `Awake()` still parses the STL on the main thread at Begin (about 1–2 s at 1M
+triangles), part of the 10.2 s Begin-to-flight time. Batchmode runs keep dropping
+`SENTIS_ANALYTICS_ENABLED` from `ProjectSettings.asset`, so restore it after each run. None of
+this has been seen in a built player yet.
+
 ## 2026-12-15 — TestSetup removed; mass service reviewed and hardened
 
 **TestSetup removal (`03f5a49`).** The inactive `TestSetup` GameObject is removed from

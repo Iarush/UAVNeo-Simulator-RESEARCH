@@ -14,15 +14,43 @@ using UnityEngine;
 public static class FrameStabilityEstimate
 {
     /// <summary>
+    /// The STL's volume integrals (Unity Y-up metres, unit density, signed by winding): the heavy,
+    /// per-triangle part of the estimate. Plain data, so it can be computed off the main thread.
+    /// </summary>
+    public struct MeshMoments
+    {
+        public double volume;
+        public Vector3 first;     // integral of x dV
+        public Matrix4x4 second;  // integral of x x^T dV (3x3 block used)
+    }
+
+    /// <summary>
     /// Null when the frame looks stable (or cannot be estimated), else a short warning for the panel.
     /// </summary>
     public static string Warn(string stlPath, float density, IReadOnlyList<CustomFrameLoader.NodeData> nodes)
     {
-        if (!TryEstimate(stlPath, density, nodes, out Vector3 authority, out string error))
-        {
-            Debug.LogWarning($"[FrameStabilityEstimate] No stability estimate: {error}");
-            return null;
-        }
+        return TryEstimate(stlPath, density, nodes, out Vector3 authority, out string error)
+            ? Describe(authority)
+            : WarnNoEstimate(error);
+    }
+
+    /// <summary>As <see cref="Warn(string, float, IReadOnlyList{CustomFrameLoader.NodeData})"/>, from moments computed earlier.</summary>
+    public static string Warn(MeshMoments moments, float density, IReadOnlyList<CustomFrameLoader.NodeData> nodes)
+    {
+        return TryEstimate(moments, density, nodes, out Vector3 authority, out string error)
+            ? Describe(authority)
+            : WarnNoEstimate(error);
+    }
+
+    /// <summary>Logs why there is no estimate; returns null (no panel warning).</summary>
+    public static string WarnNoEstimate(string error)
+    {
+        Debug.LogWarning($"[FrameStabilityEstimate] No stability estimate: {error}");
+        return null;
+    }
+
+    private static string Describe(Vector3 authority)
+    {
         string problem = Flight.DescribeAuthorityProblem(authority);
         Debug.Log($"[FrameStabilityEstimate] Estimated control authority: roll {authority.z:F0}, pitch {authority.x:F0}, yaw {authority.y:F0}" +
                   (problem == null ? "" : $" -> {problem}"));
@@ -37,13 +65,36 @@ public static class FrameStabilityEstimate
             error = "the STL could not be read";
             return false;
         }
+        MeshMoments moments = ComputeMoments(mesh.vertices, mesh.triangles);
+        Object.Destroy(mesh);
+        return TryEstimate(moments, density, nodes, out authority, out error);
+    }
 
-        // Solid mesh: volume, first and second moments from signed tetrahedra (origin, a, b, c).
+    /// <summary>
+    /// Thread-safe: parses the STL into plain arrays (no Mesh) and integrates it. Same vertex values
+    /// as the Mesh path, so the same moments. Build Drone runs this on its worker thread.
+    /// </summary>
+    public static bool TryComputeMoments(string stlPath, out MeshMoments moments, out string error)
+    {
+        moments = default;
+        var vertices = new List<Vector3>();
+        var triangles = new List<int>();
+        if (!StlMeshLoader.TryParseStl(stlPath, vertices, null, triangles, out string parseError))
+        {
+            error = $"the STL could not be read ({parseError})";
+            return false;
+        }
+        moments = ComputeMoments(vertices.ToArray(), triangles.ToArray());
+        error = null;
+        return true;
+    }
+
+    /// <summary>Solid mesh: volume, first and second moments from signed tetrahedra (origin, a, b, c). Thread-safe.</summary>
+    public static MeshMoments ComputeMoments(Vector3[] v, int[] tri)
+    {
         double volume = 0;
         Vector3 first = Vector3.zero;
-        Matrix4x4 second = Matrix4x4.zero; // integral of x x^T dV (3x3 block used)
-        Vector3[] v = mesh.vertices;
-        int[] tri = mesh.triangles;
+        Matrix4x4 second = Matrix4x4.zero;
         for (int t = 0; t + 2 < tri.Length; t += 3)
         {
             Vector3 a = v[tri[t]], b = v[tri[t + 1]], c = v[tri[t + 2]];
@@ -55,7 +106,16 @@ public static class FrameStabilityEstimate
                 for (int j = 0; j < 3; j++)
                     second[i, j] += vol / 20f * (a[i] * a[j] + b[i] * b[j] + c[i] * c[j] + s[i] * s[j]);
         }
-        Object.Destroy(mesh);
+        return new MeshMoments { volume = volume, first = first, second = second };
+    }
+
+    /// <summary>Main thread (reads FlightConfig and Physics.gravity): adds the nodes and checks the authority.</summary>
+    public static bool TryEstimate(MeshMoments moments, float density, IReadOnlyList<CustomFrameLoader.NodeData> nodes, out Vector3 authority, out string error)
+    {
+        authority = Vector3.zero;
+        double volume = moments.volume;
+        Vector3 first = moments.first;
+        Matrix4x4 second = moments.second;
 
         // Winding direction does not matter for a closed mesh: flip everything if the volume is negative.
         float sign = volume < 0 ? -1f : 1f;

@@ -62,8 +62,12 @@ bundled Python (see MassServiceLauncher.cs). Differences from that original:
     (truncated or trailing bytes), a path that is not a .stl file, a UNC or
     device path (\\\\server\\..., //server/..., \\\\?\\..., \\\\.\\...), a file over
     MAX_FILE_BYTES, and an STL with no triangles or more than MAX_TRIANGLES
-    (checked from the file header before the slow mesh load, so the reply
-    arrives well inside Unity's 5 s timeout)
+    (checked from the file header before the slow mesh load, so an oversize
+    mesh is refused in well under a second). The limits (2,000,000
+    triangles, 100 MiB) keep the measured compute time x 3 under Unity's
+    120 s background timeout at Build Drone; the measurements are next to
+    the constants. ASCII STL is held to about 360,000 triangles by the byte
+    cap, because it parses several times slower.
   * error messages are never empty, read as plain sentences for the common
     cases, and are capped at MAX_ERROR_MESSAGE_BYTES
   * a send or receive error (OSError) is logged and never stops the server
@@ -93,11 +97,34 @@ HEADER_ERROR = 255
 LISTEN_IP = "127.0.0.1"
 LISTEN_PORT = 5070
 
-# Fail-fast limits, checked before the slow mesh load. Unity gives up after
-# 5 s; on a 2026 dev machine a 327,680-triangle STL took 4.4 s end to end and
-# 1,310,720 took 21 s, so 250,000 leaves margin for slower student PCs.
-MAX_TRIANGLES = 250_000
+# Fail-fast limits, checked before the slow mesh load. Unity sends the
+# request in the background when the student presses Build Drone and waits
+# up to 120 s (the blocking fallback at flight-scene load, used only when no
+# cached result exists, waits 30 s). Each limit keeps the measured time x 3,
+# a margin for slower student PCs, under 120 s.
+#
+# Measured 2026-12-15 with the bundled Python 3.13 on the dev machine:
+# handle_request on watertight spheres of radius 100 mm, 1000 kg/m^3, five
+# nodes. The machine was also running Unity, so times varied between runs.
+#   binary  250k: 2.6-2.7 s   1M:  9.4-9.7 s   2M: 17.6-22.5 s, 1.24 GB peak
+#   binary    3M: 40-66 s, 1.8 GB working set / 2.1 GB committed
+#   binary    4M: 41-56 s, 2.4 GB working set / 2.7 GB committed
+#   ASCII   250k: 9.3-12.5 s  500k: 28-69 s   1M: 111 s
+# 2,000,000 triangles: worst 2M run 22.5 s x 3 = 68 s, peak memory 1.24 GB.
+# 3M fails the margin (66 s x 3 = 198 s) and needs over 2 GB.
+#
+# MAX_FILE_BYTES fits a binary STL at MAX_TRIANGLES (84 + 50 * 2,000,000 =
+# 100,000,084 bytes). ASCII STL takes about 290 bytes per triangle, so this
+# cap also holds ASCII files to about 360,000 triangles. That is deliberate:
+# ASCII parses about 5-10x slower per triangle, and 500k ASCII (28-69 s)
+# already fails the x 3 margin. A student with a larger mesh should export
+# binary STL.
+MAX_TRIANGLES = 2_000_000
 MAX_FILE_BYTES = 100 * 1024 * 1024
+
+# Suggested in size and triangle errors. Binary STL is 50 bytes per triangle
+# against about 290 for ASCII, and parses several times faster.
+BINARY_STL_NOTE = "binary STL, which is about 5x smaller than ASCII and loads faster"
 
 # Error replies are capped so a long message (a long path echoed back, say)
 # can never exceed the UDP datagram limit and make sendto fail.
@@ -230,9 +257,9 @@ def _count_ascii_facets(f, chunk_bytes: int = 1 << 20) -> int:
         tail = block[-(len(keyword) - 1):]
 
 
-def _count_stl_triangles(stl_path: str) -> int:
+def _count_stl_triangles(stl_path: str) -> tuple:
     """
-    Triangle count of an STL without loading the mesh.
+    (triangle count, is_ascii) of an STL without loading the mesh.
 
     Binary STL: an 80-byte header, a uint32 triangle count, then 50 bytes per
     triangle, so a file of exactly 84 + 50*n bytes is binary with n
@@ -242,29 +269,36 @@ def _count_stl_triangles(stl_path: str) -> int:
     if size > MAX_FILE_BYTES:
         raise RequestError(
             f"STL file is {size / 2**20:.1f} MB; the limit is "
-            f"{MAX_FILE_BYTES / 2**20:.0f} MB. Export at a coarser resolution "
-            "or decimate it."
+            f"{MAX_FILE_BYTES / 2**20:.0f} MB. Export it as {BINARY_STL_NOTE}, "
+            "or at a coarser resolution."
         )
     with open(stl_path, "rb") as f:
         head = f.read(84)
         if len(head) == 84:
             [n] = struct.unpack_from("<I", head, 80)
             if size == 84 + 50 * n:
-                return n
+                return n, False
         f.seek(0)
-        return _count_ascii_facets(f)
+        return _count_ascii_facets(f), True
 
 
 def _check_triangle_count(stl_path: str) -> None:
-    n = _count_stl_triangles(stl_path)
+    n, is_ascii = _count_stl_triangles(stl_path)
     if n == 0:
-        raise RequestError(
+        message = (
             f"STL file '{stl_path}' contains no triangles (empty or not a valid STL)"
         )
+        if is_ascii:
+            message += f". Try exporting it again as {BINARY_STL_NOTE}."
+        raise RequestError(message)
     if n > MAX_TRIANGLES:
+        advice = (
+            f"Export it as {BINARY_STL_NOTE}, at a coarser resolution"
+            if is_ascii else "Export at a coarser resolution"
+        )
         raise RequestError(
             f"STL has {n:,} triangles; the limit is {MAX_TRIANGLES:,}. "
-            "Export at a coarser resolution or decimate it."
+            f"{advice}, or decimate it."
         )
 
 

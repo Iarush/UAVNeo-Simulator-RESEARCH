@@ -4,6 +4,7 @@ using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Threading;
 using UnityEngine;
 
 /// <summary>
@@ -57,10 +58,140 @@ public class CustomFrameLoader : MonoBehaviour
              "Propeller_0-3, which stay active so the propellers remain visible and keep spinning.")]
     private GameObject[] defaultBodyObjects;
 
+    /// <summary>Mass properties returned by the service, already converted to Unity Y-up.</summary>
+    public struct MassPropertiesResult
+    {
+        public Vector3 com;
+        public Vector3 moments;
+        public Quaternion rotation;
+        public float armLength;
+    }
+
+    /// <summary>
+    /// Identifies one Build Drone request: the inputs sent to the service plus the STL's size and
+    /// last write time, so an edited or replaced file never matches an older result.
+    /// </summary>
+    public sealed class BuildKey
+    {
+        public readonly string path;
+        public readonly float density;
+        public readonly NodeData[] nodes;
+        public readonly long fileLength;
+        public readonly DateTime lastWriteUtc;
+
+        private BuildKey(string path, float density, NodeData[] nodes, long fileLength, DateTime lastWriteUtc)
+        {
+            this.path = path;
+            this.density = density;
+            this.nodes = nodes;
+            this.fileLength = fileLength;
+            this.lastWriteUtc = lastWriteUtc;
+        }
+
+        /// <summary>Thread-safe (file metadata only). False if the file cannot be read.</summary>
+        public static bool TryCreate(string path, float density, IReadOnlyList<NodeData> nodes, out BuildKey key)
+        {
+            key = null;
+            try
+            {
+                var info = new FileInfo(path);
+                if (!info.Exists)
+                    return false;
+                var copy = new NodeData[nodes.Count];
+                for (int i = 0; i < copy.Length; i++)
+                    copy[i] = nodes[i];
+                key = new BuildKey(path, density, copy, info.Length, info.LastWriteTimeUtc);
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        public bool Matches(BuildKey other)
+        {
+            if (other == null || other.path != path || other.density != density ||
+                other.fileLength != fileLength || other.lastWriteUtc != lastWriteUtc ||
+                other.nodes.Length != nodes.Length)
+                return false;
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                NodeData a = nodes[i], b = other.nodes[i];
+                if (a.type != b.type || a.massKg != b.massKg ||
+                    a.position.x != b.position.x || a.position.y != b.position.y || a.position.z != b.position.z)
+                    return false;
+            }
+            return true;
+        }
+    }
+
     private const byte RequestHeader = 40;
     private const byte ResponseHeader = 41;
     private const int ResponseLength = 45;
-    private const int TimeoutMilliseconds = 5000;
+    private const int ServicePort = 5070;
+
+    /// <summary>
+    /// Timeout for the live request in Awake(). Awake() runs on the main thread, so the whole scene
+    /// freezes while it waits. It is only reached when no result from Build Drone is cached for the
+    /// current statics (for example Begin pressed while the build was still computing is NOT this
+    /// case: then the statics are empty and the default drone flies).
+    /// </summary>
+    public const int TimeoutMilliseconds = 30000;
+
+    /// <summary>Timeout for the background request started by Build Drone (does not block the UI).</summary>
+    public const int BuildTimeoutMilliseconds = 120000;
+
+    private static readonly object CacheGate = new object();
+    private static BuildKey cachedKey;
+    private static MassPropertiesResult cachedResult;
+
+    private static int requestsInFlight;
+
+    /// <summary>
+    /// True while any TryRequestMassProperties call is waiting for the service. The service is
+    /// single-threaded, so MassServiceLauncher's short probe gets no reply then; it reads this to
+    /// report "busy" rather than "failed".
+    /// </summary>
+    public static bool RequestInFlight => Interlocked.CompareExchange(ref requestsInFlight, 0, 0) > 0;
+
+    /// <summary>Stores the result of a successful Build Drone request (main thread).</summary>
+    public static void StoreBuildResult(BuildKey key, MassPropertiesResult result)
+    {
+        lock (CacheGate)
+        {
+            cachedKey = key;
+            cachedResult = result;
+        }
+    }
+
+    /// <summary>Forgets any Build Drone result, so it can never fly with other statics.</summary>
+    public static void ClearBuildCache()
+    {
+        lock (CacheGate)
+        {
+            cachedKey = null;
+            cachedResult = default;
+        }
+    }
+
+    /// <summary>
+    /// The Build Drone result, if its key matches the current statics and the STL on disk is
+    /// unchanged since it was computed.
+    /// </summary>
+    private static bool TryGetCachedResult(out MassPropertiesResult result)
+    {
+        result = default;
+        BuildKey stored;
+        lock (CacheGate)
+        {
+            stored = cachedKey;
+            result = cachedResult;
+        }
+        return stored != null &&
+               BuildKey.TryCreate(SelectedSTLPath, SelectedDensity, SelectedNodes, out BuildKey current) &&
+               stored.Matches(current);
+    }
 
     private void Awake()
     {
@@ -84,8 +215,21 @@ public class CustomFrameLoader : MonoBehaviour
             return;
         }
 
-        if (!TryGetMassProperties(out Vector3 com, out Vector3 moments, out Quaternion rotation, out float armLength))
+        MassPropertiesResult mass;
+        if (TryGetCachedResult(out mass))
+        {
+            Debug.Log("[CustomFrameLoader] Using mass properties computed at Build Drone.");
+        }
+        else if (!TryRequestMassProperties(SelectedSTLPath, SelectedDensity, SelectedNodes,
+                                           TimeoutMilliseconds, out mass, out string requestError))
+        {
+            Debug.LogError($"[CustomFrameLoader] {requestError} Using the default drone.");
             return;
+        }
+        Vector3 com = mass.com, moments = mass.moments;
+        Quaternion rotation = mass.rotation;
+        float armLength = mass.armLength;
+        Debug.Log($"[CustomFrameLoader] Mass properties: com={com:F4} moments=({moments.x:F6},{moments.y:F6},{moments.z:F6}) rotation={rotation} armLength={armLength:F4}");
 
         if (!StlMeshLoader.TryLoadStl(SelectedSTLPath, out Mesh mesh))
             return;
@@ -175,27 +319,34 @@ public class CustomFrameLoader : MonoBehaviour
         propellerSpin.SetPropellerPositions(new[] { fl.Value, fr.Value, bl.Value, br.Value });
     }
 
-    private bool TryGetMassProperties(out Vector3 com, out Vector3 moments, out Quaternion rotation, out float armLength)
+    /// <summary>
+    /// The one implementation of the locked wire protocol: sends the request for path, density
+    /// and nodes to 127.0.0.1:5070 and validates the reply. Thread-safe: it touches no Unity
+    /// object and does not log, so Build Drone can call it from a worker thread. On failure,
+    /// error is the reason without the "[CustomFrameLoader]" prefix or the fallback sentence.
+    /// Callers on a worker thread should touch StlMeshLoader on the main thread first, so its
+    /// static rotation is initialised there.
+    /// </summary>
+    public static bool TryRequestMassProperties(string path, float density, IReadOnlyList<NodeData> nodes,
+                                                int timeoutMilliseconds, out MassPropertiesResult result, out string error)
     {
-        com = Vector3.zero;
-        moments = Vector3.zero;
-        rotation = Quaternion.identity;
-        armLength = 0f;
-
+        result = default;
+        error = null;
+        Interlocked.Increment(ref requestsInFlight);
         try
         {
-            byte[] request = BuildRequest();
-            IPEndPoint server = new IPEndPoint(IPAddress.Loopback, 5070);
+            byte[] request = BuildRequest(path, density, nodes);
+            IPEndPoint server = new IPEndPoint(IPAddress.Loopback, ServicePort);
             using (UdpClient client = new UdpClient())
             {
-                client.Client.ReceiveTimeout = TimeoutMilliseconds;
+                client.Client.ReceiveTimeout = timeoutMilliseconds;
                 client.Send(request, request.Length, server);
                 IPEndPoint responseEndpoint = server;
                 byte[] response = client.Receive(ref responseEndpoint);
 
                 if (response == null || response.Length == 0)
                 {
-                    Debug.LogError($"[CustomFrameLoader] Invalid mass-properties response length (expected {ResponseLength}, received {response?.Length ?? 0}). Using the default drone.");
+                    error = $"Invalid mass-properties response length (expected {ResponseLength}, received {response?.Length ?? 0}).";
                     return false;
                 }
 
@@ -203,14 +354,14 @@ public class CustomFrameLoader : MonoBehaviour
                 {
                     if (response.Length < 5)
                     {
-                        Debug.LogError("[CustomFrameLoader] Malformed error response from the mass-properties service. Using the default drone.");
+                        error = "Malformed error response from the mass-properties service.";
                         return false;
                     }
 
                     uint messageLength = BitConverter.ToUInt32(response, 1);
                     if (messageLength > response.Length - 5)
                     {
-                        Debug.LogError("[CustomFrameLoader] Malformed error response from the mass-properties service. Using the default drone.");
+                        error = "Malformed error response from the mass-properties service.";
                         return false;
                     }
 
@@ -220,18 +371,18 @@ public class CustomFrameLoader : MonoBehaviour
                     char last = message[message.Length - 1];
                     if (last != '.' && last != '!' && last != '?')
                         message += ".";
-                    Debug.LogError($"[CustomFrameLoader] Mass-properties service error: {message} Using the default drone.");
+                    error = $"Mass-properties service error: {message}";
                     return false;
                 }
 
                 if (response[0] != ResponseHeader)
                 {
-                    Debug.LogError($"[CustomFrameLoader] Unexpected mass-properties response header {response[0]} (expected {ResponseHeader}). Using the default drone.");
+                    error = $"Unexpected mass-properties response header {response[0]} (expected {ResponseHeader}).";
                     return false;
                 }
                 if (response.Length != ResponseLength)
                 {
-                    Debug.LogError($"[CustomFrameLoader] Invalid mass-properties response length (expected {ResponseLength}, received {response.Length}). Using the default drone.");
+                    error = $"Invalid mass-properties response length (expected {ResponseLength}, received {response.Length}).";
                     return false;
                 }
 
@@ -239,15 +390,14 @@ public class CustomFrameLoader : MonoBehaviour
                 // Unlike the raw mesh vertices, the service already returns this in meters
                 // (confirmed from logged output: moments/armLength are already sane SI-unit
                 // magnitudes with no scaling applied), so no MillimetersToMeters here.
-                com = StlMeshLoader.ConvertZUpToYUp(new Vector3(ReadFloat(response, 1), ReadFloat(response, 5), ReadFloat(response, 9)));
-                moments = new Vector3(ReadFloat(response, 13), ReadFloat(response, 17), ReadFloat(response, 21));
+                Vector3 com = StlMeshLoader.ConvertZUpToYUp(new Vector3(ReadFloat(response, 1), ReadFloat(response, 5), ReadFloat(response, 9)));
+                Vector3 moments = new Vector3(ReadFloat(response, 13), ReadFloat(response, 17), ReadFloat(response, 21));
                 // Same Z-up frame as com/mesh, so it needs the same axis conversion. This is a
                 // proper rotation (not a reflection), so it composes safely with the service's
                 // principal-axis rotation via ordinary quaternion multiplication.
                 Quaternion rawRotation = new Quaternion(ReadFloat(response, 25), ReadFloat(response, 29), ReadFloat(response, 33), ReadFloat(response, 37));
-                rotation = StlMeshLoader.ZUpToYUpRotation * rawRotation;
-                armLength = ReadFloat(response, 41);
-                Debug.Log($"[CustomFrameLoader] Mass properties: com={com:F4} moments=({moments.x:F6},{moments.y:F6},{moments.z:F6}) rotation={rotation} armLength={armLength:F4}");
+                Quaternion rotation = StlMeshLoader.ZUpToYUpRotation * rawRotation;
+                float armLength = ReadFloat(response, 41);
                 // armLength needs its own IsFinite check: com/moments/rotation get one via
                 // IsValid, but every comparison with NaN is false, so a NaN armLength would slip
                 // straight through "armLength <= 0f" and reach Flight.armEffective.
@@ -255,38 +405,43 @@ public class CustomFrameLoader : MonoBehaviour
                     moments.x <= 0f || moments.y <= 0f || moments.z <= 0f ||
                     !IsFinite(armLength) || armLength <= 0f)
                 {
-                    Debug.LogError("[CustomFrameLoader] Mass-properties response contains invalid values. Using the default drone.");
+                    error = $"Mass-properties response contains invalid values (com={com:F4} moments=({moments.x:F6},{moments.y:F6},{moments.z:F6}) rotation={rotation} armLength={armLength:F4}).";
                     return false;
                 }
+
+                result = new MassPropertiesResult { com = com, moments = moments, rotation = rotation, armLength = armLength };
                 return true;
             }
         }
         catch (SocketException e)
         {
-            string reason = e.SocketErrorCode == SocketError.TimedOut
-                ? "No response received from the mass-properties service within 5 seconds."
+            error = e.SocketErrorCode == SocketError.TimedOut
+                ? $"No response received from the mass-properties service within {timeoutMilliseconds / 1000} seconds."
                 : $"Socket error while contacting the mass-properties service: {e}";
-            Debug.LogError($"[CustomFrameLoader] {reason} Using the default drone.");
         }
         catch (Exception e)
         {
-            Debug.LogError($"[CustomFrameLoader] Could not request mass properties: {e}. Using the default drone.");
+            error = $"Could not request mass properties: {e}.";
+        }
+        finally
+        {
+            Interlocked.Decrement(ref requestsInFlight);
         }
         return false;
     }
 
-    private byte[] BuildRequest()
+    private static byte[] BuildRequest(string path, float density, IReadOnlyList<NodeData> nodes)
     {
-        byte[] pathBytes = Encoding.UTF8.GetBytes(SelectedSTLPath);
-        using (MemoryStream stream = new MemoryStream(1 + 4 + 4 + pathBytes.Length + 4 + SelectedNodes.Count * 17))
+        byte[] pathBytes = Encoding.UTF8.GetBytes(path);
+        using (MemoryStream stream = new MemoryStream(1 + 4 + 4 + pathBytes.Length + 4 + nodes.Count * 17))
         using (BinaryWriter writer = new BinaryWriter(stream, Encoding.UTF8))
         {
             writer.Write(RequestHeader);
-            writer.Write(SelectedDensity);
+            writer.Write(density);
             writer.Write((uint)pathBytes.Length);
             writer.Write(pathBytes);
-            writer.Write((uint)SelectedNodes.Count);
-            foreach (NodeData node in SelectedNodes)
+            writer.Write((uint)nodes.Count);
+            foreach (NodeData node in nodes)
             {
                 writer.Write((byte)node.type);
                 writer.Write(node.position.x);

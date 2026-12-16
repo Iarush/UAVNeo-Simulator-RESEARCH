@@ -36,18 +36,20 @@ public static class StlMeshLoader
         return Quaternion.Inverse(ZUpToYUpRotation) * v;
     }
 
-    public static bool TryLoadStl(string path, out Mesh mesh)
+    /// <summary>
+    /// Parses an ASCII or binary STL into plain lists, already in Unity Y-up metres (the same values
+    /// TryLoadStl puts in its Mesh). Thread-safe: creates no Unity object and does not log. Pass
+    /// null for normals to skip them. Touch <see cref="ZUpToYUpRotation"/> on the main thread
+    /// before calling this from a worker, so the static is initialised there.
+    /// </summary>
+    public static bool TryParseStl(string path, List<Vector3> vertices, List<Vector3> normals, List<int> triangles, out string error)
     {
-        mesh = null;
         try
         {
             byte[] bytes = File.ReadAllBytes(path);
             if (bytes.Length < 6)
                 throw new InvalidDataException("The file is too small to be an STL.");
 
-            List<Vector3> vertices = new List<Vector3>();
-            List<Vector3> normals = new List<Vector3>();
-            List<int> triangles = new List<int>();
             if (LooksLikeBinaryStl(bytes))
                 ReadBinaryStl(bytes, vertices, normals, triangles);
             else
@@ -55,6 +57,26 @@ public static class StlMeshLoader
 
             if (vertices.Count == 0 || triangles.Count == 0)
                 throw new InvalidDataException("The STL contains no triangles.");
+            error = null;
+            return true;
+        }
+        catch (Exception e)
+        {
+            error = e.Message;
+            return false;
+        }
+    }
+
+    public static bool TryLoadStl(string path, out Mesh mesh)
+    {
+        mesh = null;
+        try
+        {
+            List<Vector3> vertices = new List<Vector3>();
+            List<Vector3> normals = new List<Vector3>();
+            List<int> triangles = new List<int>();
+            if (!TryParseStl(path, vertices, normals, triangles, out string parseError))
+                throw new InvalidDataException(parseError);
 
             mesh = new Mesh { name = Path.GetFileNameWithoutExtension(path) };
             if (vertices.Count > UInt16.MaxValue)
@@ -134,13 +156,15 @@ public static class StlMeshLoader
 
     private static void AddTriangle(List<Vector3> vertices, List<Vector3> normals, List<int> triangles, Vector3 normal, Vector3 a, Vector3 b, Vector3 c)
     {
-        normal = ConvertZUpToYUp(normal);
         a = ConvertZUpToYUp(a);
         b = ConvertZUpToYUp(b);
         c = ConvertZUpToYUp(c);
-
-        if (normal.sqrMagnitude == 0f)
-            normal = Vector3.Cross(b - a, c - a).normalized;
+        if (normals != null)
+        {
+            normal = ConvertZUpToYUp(normal);
+            if (normal.sqrMagnitude == 0f)
+                normal = Vector3.Cross(b - a, c - a).normalized;
+        }
 
         // STL files (e.g. OnShape/SolidWorks exports) are in millimeters; Unity uses meters.
         a *= MillimetersToMeters;
@@ -149,7 +173,7 @@ public static class StlMeshLoader
 
         int index = vertices.Count;
         vertices.Add(a); vertices.Add(b); vertices.Add(c);
-        normals.Add(normal); normals.Add(normal); normals.Add(normal);
+        if (normals != null) { normals.Add(normal); normals.Add(normal); normals.Add(normal); }
         triangles.Add(index); triangles.Add(index + 1); triangles.Add(index + 2);
     }
 }

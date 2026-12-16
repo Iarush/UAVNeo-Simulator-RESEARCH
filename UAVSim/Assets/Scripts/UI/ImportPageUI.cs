@@ -1,14 +1,19 @@
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Threading;
 using SimpleFileBrowser;
 using TMPro;
 using UnityEngine;
+using Debug = UnityEngine.Debug;
 
 /// <summary>
 /// Binds the hand-built custom drone panel: pick an STL, enter a material density, and fill the
 /// node table below them (bound by <see cref="NodePlacementUI"/> on the same panel). Build Drone
-/// stores all three into the CustomFrameLoader statics; it does not start the simulation.
+/// asks the mass service for the frame's mass properties on a background thread and, if that
+/// succeeds, stores all three into the CustomFrameLoader statics and caches the result for
+/// CustomFrameLoader.Awake(). It does not start the simulation.
 /// </summary>
 public class ImportPageUI : MonoBehaviour
 {
@@ -45,11 +50,36 @@ public class ImportPageUI : MonoBehaviour
     private List<DronePreset> presets = new List<DronePreset>();
     private string selectedPresetName;
 
+    /// <summary>
+    /// One Build Drone request. The worker thread fills the result fields and sets done last;
+    /// Update applies it on the main thread. Held per panel instance: if the scene changes while
+    /// it runs, the thread finishes on its own and its result is simply dropped.
+    /// </summary>
+    private sealed class BuildJob
+    {
+        public string path;
+        public float density;
+        public List<CustomFrameLoader.NodeData> nodes;
+        public CustomFrameLoader.BuildKey key;
+        public bool ok;
+        public CustomFrameLoader.MassPropertiesResult result;
+        public string error;
+        public bool momentsOk;
+        public FrameStabilityEstimate.MeshMoments moments;
+        public string momentsError;
+        public long clickMs;
+        public long elapsedMs;
+        public volatile bool done;
+    }
+
+    private const string ComputingMessage = "Computing mass properties...";
+    private BuildJob buildJob;
+
     private void OnEnable()
     {
         // Started here rather than in CustomFrameLoader.Awake(): the bundled interpreter takes
-        // about a second to come up, and Awake() gives the service only 5 s to answer. Only the
-        // custom-frame path pays for it; default-drone students never open this panel.
+        // about a second to come up, and Build Drone needs it to compute the mass properties.
+        // Only the custom-frame path pays for it; default-drone students never open this panel.
         MassServiceLauncher.EnsureRunning();
 
         // Restored from the statics only when this panel has no path of its own yet (first open,
@@ -61,7 +91,10 @@ public class ImportPageUI : MonoBehaviour
         if (selectedPathText != null)
             selectedPathText.text = selectedPath == null ? NoPathLabel : $"File Path: {selectedPath}";
 
-        SetStatus(selectedPath == null ? string.Empty : DescribeSelection(selectedPath));
+        if (buildJob != null)
+            SetStatus(ComputingMessage);
+        else
+            SetStatus(selectedPath == null ? string.Empty : DescribeSelection(selectedPath));
 
         // Re-read on every open, so the list always matches the file.
         RefreshPresetDropdown(selectedPresetName);
@@ -69,6 +102,9 @@ public class ImportPageUI : MonoBehaviour
 
     private void Update()
     {
+        if (buildJob != null && buildJob.done)
+            FinishBuild();
+
         if (MassServiceLauncher.Current.version != shownServiceVersion)
             RefreshStatus();
     }
@@ -118,12 +154,17 @@ public class ImportPageUI : MonoBehaviour
     }
 
     /// <summary>
-    /// Validates the STL, density and node table together and stores all three into the
-    /// CustomFrameLoader statics. Does not start the simulation - the student presses Back, then
-    /// Begin on the main menu.
+    /// Validates the STL, density and node table together, then computes the mass properties on a
+    /// background thread (see <see cref="FinishBuild"/>), which stores all three into the
+    /// CustomFrameLoader statics on success. Does not start the simulation - the student presses
+    /// Back, then Begin on the main menu.
     /// </summary>
     public void OnBuildDroneClicked()
     {
+        var clickTimer = Stopwatch.StartNew();
+        if (buildJob != null)
+            return; // the button is off while a build runs; ignore a stray call
+
         if (string.IsNullOrEmpty(selectedPath))
         {
             SetStatus("Select an STL file before building.");
@@ -149,21 +190,101 @@ public class ImportPageUI : MonoBehaviour
             return;
         }
 
-        // Nodes go last: TryStoreNodes writes SelectedNodes only when every row is valid, so any
-        // failure leaves all three statics as they were. Its own message shows under the table.
-        if (!nodePlacement.TryStoreNodes())
+        // Its own message shows under the table when a row is invalid.
+        if (!nodePlacement.TryGetNodesForBuild(out List<CustomFrameLoader.NodeData> nodes))
         {
             SetStatus(DescribeSelection(selectedPath));
             return;
         }
 
-        CustomFrameLoader.SelectedSTLPath = selectedPath;
-        CustomFrameLoader.SelectedDensity = density;
+        if (!CustomFrameLoader.BuildKey.TryCreate(selectedPath, density, nodes, out CustomFrameLoader.BuildKey key))
+        {
+            SetStatus($"{Path.GetFileName(selectedPath)} could not be read - browse to it again.");
+            return;
+        }
 
-        // Spec 4.7: an estimate here (the mass service is only asked in the flight scene).
-        string stability = FrameStabilityEstimate.Warn(selectedPath, density, CustomFrameLoader.SelectedNodes);
-        SetStatus($"Stored {Path.GetFileName(selectedPath)} at {density.ToString(CultureInfo.InvariantCulture)} kg/m^3." +
+        // A new build replaces the old one outright: until this one succeeds nothing is stored, so
+        // Begin flies the default drone rather than an earlier build by accident.
+        CustomFrameLoader.SelectedSTLPath = string.Empty;
+        CustomFrameLoader.SelectedNodes.Clear();
+        CustomFrameLoader.ClearBuildCache();
+
+        // Initialise StlMeshLoader's static rotation here, on the main thread, before the worker
+        // uses it to convert the reply.
+        _ = StlMeshLoader.ZUpToYUpRotation;
+
+        var job = new BuildJob { path = selectedPath, density = density, nodes = nodes, key = key, clickMs = clickTimer.ElapsedMilliseconds };
+        buildJob = job;
+        nodePlacement.SetBuildInProgress(true);
+        SetStatus(ComputingMessage);
+
+        var worker = new Thread(() => RunBuild(job))
+        {
+            IsBackground = true,
+            Name = "MassPropertiesBuild"
+        };
+        worker.Start();
+    }
+
+    /// <summary>Worker thread: no Unity API calls, no logging. Never throws.</summary>
+    private static void RunBuild(BuildJob job)
+    {
+        var timer = Stopwatch.StartNew();
+        try
+        {
+            job.ok = CustomFrameLoader.TryRequestMassProperties(job.path, job.density, job.nodes,
+                CustomFrameLoader.BuildTimeoutMilliseconds, out job.result, out job.error);
+            // The stability estimate's STL parse and volume integrals, here rather than on the
+            // main thread (about 4 s at 1M triangles); FinishBuild only adds the nodes.
+            if (job.ok)
+                job.momentsOk = FrameStabilityEstimate.TryComputeMoments(job.path, out job.moments, out job.momentsError);
+        }
+        catch (System.Exception e)
+        {
+            job.ok = false;
+            job.error = $"Could not request mass properties: {e.Message}.";
+        }
+        job.elapsedMs = timer.ElapsedMilliseconds;
+        job.done = true;
+    }
+
+    /// <summary>Main thread: applies a finished build to the statics, or reports why it failed.</summary>
+    private void FinishBuild()
+    {
+        var finishTimer = Stopwatch.StartNew();
+        BuildJob job = buildJob;
+        buildJob = null;
+        if (nodePlacement != null)
+            nodePlacement.SetBuildInProgress(false);
+        string fileName = Path.GetFileName(job.path);
+
+        if (!job.ok)
+        {
+            Debug.LogError($"[ImportPageUI] Build Drone failed for {fileName} after {job.elapsedMs} ms: {job.error}");
+            SetStatus($"Build failed: {job.error}");
+            // The service may have been busy or down; refresh its status line.
+            MassServiceLauncher.EnsureRunning();
+            return;
+        }
+
+        if (nodePlacement != null)
+            nodePlacement.StoreBuiltNodes(job.nodes);
+        CustomFrameLoader.SelectedSTLPath = job.path;
+        CustomFrameLoader.SelectedDensity = job.density;
+        CustomFrameLoader.StoreBuildResult(job.key, job.result);
+        Debug.Log($"[ImportPageUI] Mass properties for {fileName} computed in {job.elapsedMs} ms: " +
+                  $"com={job.result.com:F4} moments=({job.result.moments.x:F6},{job.result.moments.y:F6},{job.result.moments.z:F6}) armLength={job.result.armLength:F4}");
+
+        // Spec 4.7: control-authority estimate, from the moments the worker computed. Total mass is
+        // not in the service reply (locked protocol); Flight logs it when the frame loads.
+        string stability = job.momentsOk
+            ? FrameStabilityEstimate.Warn(job.moments, job.density, CustomFrameLoader.SelectedNodes)
+            : FrameStabilityEstimate.WarnNoEstimate(job.momentsError);
+        SetStatus($"Built {fileName} at {job.density.ToString(CultureInfo.InvariantCulture)} kg/m^3: mass properties ready " +
+                  $"(arm {job.result.armLength.ToString("F3", CultureInfo.InvariantCulture)} m, {job.elapsedMs / 1000f:F1} s)." +
                   (stability == null ? "" : " " + stability));
+        MassServiceLauncher.EnsureRunning();
+        Debug.Log($"[ImportPageUI] Build Drone main-thread time: click {job.clickMs} ms, finish {finishTimer.ElapsedMilliseconds} ms (background {job.elapsedMs} ms).");
     }
 
     // ================================================================

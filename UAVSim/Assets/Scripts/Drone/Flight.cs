@@ -1126,9 +1126,18 @@ public class Flight : DroneModule
         foreach (Collider c in this.GetComponentsInChildren<Collider>(true))
             if (!c.isTrigger) c.enabled = false;
 
+        // PhysX convex cooking slows down steeply with the vertex count (measured on a subdivided
+        // cube: 30k triangles 1.3 s, 120k 26 s, 252k 93 s; 1M did not finish in 9 min and used
+        // 14 GB), all on the main thread. Large frames are cooked from their support points
+        // instead; small frames (the 7-inch and cube fixtures) keep the full mesh, as before.
+        Mesh hullSource = visual.sharedMesh.vertexCount > HullFullMeshMaxVertices
+            ? BuildSupportPointMesh(visual.sharedMesh)
+            : visual.sharedMesh;
+        // AddComponent picks up the MeshFilter's mesh by itself, so the source is swapped in
+        // before convex is switched on; the other order cooks the full mesh as a convex hull.
         MeshCollider hull = visual.gameObject.AddComponent<MeshCollider>();
+        hull.sharedMesh = hullSource;
         hull.convex = true;
-        hull.sharedMesh = visual.sharedMesh;
         if (hull.sharedMesh == null || hull.bounds.size.sqrMagnitude <= 0f)
         {
             Destroy(hull);
@@ -1138,7 +1147,116 @@ public class Flight : DroneModule
             Debug.LogWarning("[Flight] Convex hull failed for the custom frame; using a box around its bounds.");
             return;
         }
-        Debug.Log($"[Flight] Custom frame collider: convex MeshCollider on '{visual.name}', bounds {hull.bounds.size:F4} m");
+        Debug.Log($"[Flight] Custom frame collider: convex MeshCollider on '{visual.name}', bounds {hull.bounds.size:F4} m" +
+                  (hullSource == visual.sharedMesh ? "" : $" (from {hullSource.vertexCount} support points of {visual.sharedMesh.vertexCount} vertices)"));
+    }
+
+    /// <summary>Above this many vertices the convex hull is cooked from support points (see AddCustomFrameCollider).</summary>
+    private const int HullFullMeshMaxVertices = 30000;
+
+    /// <summary>Directions sampled for the support points; the hull is exact at them and lies inside the true hull.</summary>
+    private const int HullSupportDirections = 256;
+
+    /// <summary>Grid cells per side for the candidate pre-filter in BuildSupportPointMesh.</summary>
+    private const int HullCandidateGrid = 128;
+
+    /// <summary>
+    /// A small mesh holding, for each of HullSupportDirections directions spread evenly over the
+    /// sphere (Fibonacci lattice) plus the six axes, the vertex farthest along it. Its convex hull
+    /// lies inside the frame's hull, with exact bounds; elsewhere it is inside by at most about
+    /// 1% of the frame's size from the direction spacing plus one candidate-grid cell (1/128 of
+    /// the bounds). The triangles are a fan: convex cooking uses only the points.
+    ///
+    /// Candidates first (one pass): for each axis, the bounds are split into a grid of columns
+    /// along it, and only the lowest and highest vertex of each column is kept. A vertex that is
+    /// farthest along some direction is, within one cell, the top or bottom of its column along
+    /// that direction's largest axis, so the direction pass then scans at most 6 x 128^2 points
+    /// instead of every vertex.
+    /// </summary>
+    private static Mesh BuildSupportPointMesh(Mesh source)
+    {
+        Vector3[] all = source.vertices;
+        Bounds bounds = source.bounds;
+        Vector3 min = bounds.min, size = bounds.size;
+        const int g = HullCandidateGrid;
+        var candidateSet = new HashSet<int>();
+        for (int axis = 0; axis < 3; axis++)
+        {
+            int b = (axis + 1) % 3, c = (axis + 2) % 3;
+            float sb = size[b] > 0f ? g / size[b] : 0f, sc = size[c] > 0f ? g / size[c] : 0f;
+            int[] lo = new int[g * g], hi = new int[g * g];
+            for (int i = 0; i < lo.Length; i++) { lo[i] = -1; hi[i] = -1; }
+            for (int i = 0; i < all.Length; i++)
+            {
+                Vector3 v = all[i];
+                int cb = Mathf.Clamp((int)((v[b] - min[b]) * sb), 0, g - 1);
+                int cc = Mathf.Clamp((int)((v[c] - min[c]) * sc), 0, g - 1);
+                int cell = cb * g + cc;
+                if (lo[cell] < 0 || v[axis] < all[lo[cell]][axis]) lo[cell] = i;
+                if (hi[cell] < 0 || v[axis] > all[hi[cell]][axis]) hi[cell] = i;
+            }
+            for (int i = 0; i < lo.Length; i++)
+            {
+                if (lo[i] >= 0) candidateSet.Add(lo[i]);
+                if (hi[i] >= 0) candidateSet.Add(hi[i]);
+            }
+        }
+        var vertices = new Vector3[candidateSet.Count];
+        {
+            int n = 0;
+            foreach (int index in candidateSet)
+                vertices[n++] = all[index];
+        }
+
+        var directions = new List<Vector3>(HullSupportDirections + 6)
+        {
+            Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back
+        };
+        float golden = Mathf.PI * (3f - Mathf.Sqrt(5f));
+        for (int i = 0; i < HullSupportDirections; i++)
+        {
+            float y = 1f - 2f * (i + 0.5f) / HullSupportDirections;
+            float r = Mathf.Sqrt(1f - y * y);
+            directions.Add(new Vector3(Mathf.Cos(golden * i) * r, y, Mathf.Sin(golden * i) * r));
+        }
+
+        int k = directions.Count;
+        float[] dx = new float[k], dy = new float[k], dz = new float[k], best = new float[k];
+        int[] bestIndex = new int[k];
+        for (int d = 0; d < k; d++)
+        {
+            dx[d] = directions[d].x; dy[d] = directions[d].y; dz[d] = directions[d].z;
+            best[d] = float.NegativeInfinity;
+        }
+        for (int i = 0; i < vertices.Length; i++)
+        {
+            float x = vertices[i].x, y = vertices[i].y, z = vertices[i].z;
+            for (int d = 0; d < k; d++)
+            {
+                float dot = x * dx[d] + y * dy[d] + z * dz[d];
+                if (dot > best[d]) { best[d] = dot; bestIndex[d] = i; }
+            }
+        }
+
+        var unique = new List<int>();
+        var seen = new HashSet<int>();
+        foreach (int index in bestIndex)
+            if (seen.Add(index)) unique.Add(index);
+
+        var points = new Vector3[unique.Count];
+        for (int i = 0; i < points.Length; i++)
+            points[i] = vertices[unique[i]];
+        var fan = new int[Mathf.Max(0, points.Length - 2) * 3];
+        for (int i = 0, t = 0; i + 2 < points.Length; i++)
+        {
+            fan[t++] = 0; fan[t++] = i + 1; fan[t++] = i + 2;
+        }
+
+        var mesh = new Mesh { name = source.name + " (hull points)" };
+        mesh.vertices = points;
+        mesh.triangles = fan;
+        mesh.RecalculateBounds();
+        return mesh;
     }
 
     /// <summary>
