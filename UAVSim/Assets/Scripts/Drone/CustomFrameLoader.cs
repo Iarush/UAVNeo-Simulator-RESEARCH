@@ -46,6 +46,21 @@ public class CustomFrameLoader : MonoBehaviour
     /// </summary>
     public Bounds? CustomFrameBounds { get; private set; }
 
+    /// <summary>
+    /// Visual-only scale applied to a custom frame (its mesh and its propeller positions), read from
+    /// the default drone's visual so imported frames are drawn at the same scale as the stock one
+    /// (DronePlayer.prefab scales the uav-neo model 4.5x; the real drone is about 0.32 m across, and
+    /// physics uses real size). 1 until a custom frame has loaded. Physics (mass, COM, inertia, motor
+    /// positions, drag) stays at real size: Flight divides this out of the propeller positions and the
+    /// mesh bounds. The convex collider is NOT divided out: it follows the visual, like the stock
+    /// drone's prefab box colliders, so ground contact matches what is drawn.
+    /// </summary>
+    public float VisualScale { get; private set; } = 1f;
+
+    /// <summary>Drone-relative bounds of the custom frame as drawn (mesh bounds x <see cref="VisualScale"/>). Null until one has loaded.</summary>
+    public Bounds? CustomFrameVisualBounds =>
+        CustomFrameBounds.HasValue ? new Bounds(CustomFrameBounds.Value.center * VisualScale, CustomFrameBounds.Value.size * VisualScale) : (Bounds?)null;
+
     [Header("Custom frame visual (assign in the prefab)")]
     [SerializeField]
     [Tooltip("Dedicated child that exists only to host the imported STL mesh. Needs a MeshFilter " +
@@ -260,7 +275,12 @@ public class CustomFrameLoader : MonoBehaviour
         // ReplaceDefaultVisual destroys mesh on failure (e.g. customFrameVisual unassigned), so
         // only record bounds once we can see it actually landed on the visual.
         if (customFrameVisual != null && customFrameVisual.sharedMesh == mesh)
+        {
             this.CustomFrameBounds = mesh.bounds;
+            this.VisualScale = ReadDefaultVisualScale();
+            customFrameVisual.transform.localScale = Vector3.one * this.VisualScale;
+            Debug.Log($"[CustomFrameLoader] Visual scale {this.VisualScale:F3}x (same as the default drone; physics stays real size). Mesh bounds {mesh.bounds.size:F4} m -> drawn {this.CustomFrameVisualBounds.Value.size:F4} m.");
+        }
         flight.ApplyCustomMassProperties(com, moments, rotation, armLength, totalMass);
         RepositionPropellers();
     }
@@ -307,6 +327,7 @@ public class CustomFrameLoader : MonoBehaviour
 
         // Flight's motor mixing assumes a symmetric ideal X-quad (single armLength for all
         // 4 motors) - log actual positions so we can check how far this frame is from that.
+        // These are the real-size positions; the propellers are drawn at VisualScale times these.
         Debug.Log($"[CustomFrameLoader] Motor positions (Unity-local, post-conversion): FL={fl.Value:F4} FR={fr.Value:F4} BL={bl.Value:F4} BR={br.Value:F4}");
 
         PropellerSpin propellerSpin = GetComponent<PropellerSpin>();
@@ -316,7 +337,29 @@ public class CustomFrameLoader : MonoBehaviour
             return;
         }
 
-        propellerSpin.SetPropellerPositions(new[] { fl.Value, fr.Value, bl.Value, br.Value });
+        float s = this.VisualScale;
+        propellerSpin.SetPropellerPositions(new[] { fl.Value * s, fr.Value * s, bl.Value * s, br.Value * s });
+    }
+
+    /// <summary>
+    /// The scale the default drone's visual is drawn at: the lossy scale of the transform the stock
+    /// propellers hang from (the prefab's 4.5x DroneModel). Read here so there is no second 4.5.
+    /// Returns 1 with a warning if it cannot be found or is not uniform.
+    /// </summary>
+    private float ReadDefaultVisualScale()
+    {
+        foreach (Transform t in GetComponentsInChildren<Transform>(true))
+        {
+            if (!t.name.StartsWith("Propeller_") || t.parent == null)
+                continue;
+            Vector3 s = t.parent.lossyScale;
+            float mean = (s.x + s.y + s.z) / 3f;
+            if (IsFinite(mean) && mean > 0f && Mathf.Abs(s.x - mean) < 1e-3f * mean && Mathf.Abs(s.y - mean) < 1e-3f * mean && Mathf.Abs(s.z - mean) < 1e-3f * mean)
+                return mean;
+            break;
+        }
+        Debug.LogWarning("[CustomFrameLoader] Could not read the default visual's uniform scale; drawing the custom frame at 1x.");
+        return 1f;
     }
 
     /// <summary>
@@ -324,8 +367,6 @@ public class CustomFrameLoader : MonoBehaviour
     /// and nodes to 127.0.0.1:5070 and validates the reply. Thread-safe: it touches no Unity
     /// object and does not log, so Build Drone can call it from a worker thread. On failure,
     /// error is the reason without the "[CustomFrameLoader]" prefix or the fallback sentence.
-    /// Callers on a worker thread should touch StlMeshLoader on the main thread first, so its
-    /// static rotation is initialised there.
     /// </summary>
     public static bool TryRequestMassProperties(string path, float density, IReadOnlyList<NodeData> nodes,
                                                 int timeoutMilliseconds, out MassPropertiesResult result, out string error)
@@ -392,11 +433,11 @@ public class CustomFrameLoader : MonoBehaviour
                 // magnitudes with no scaling applied), so no MillimetersToMeters here.
                 Vector3 com = StlMeshLoader.ConvertZUpToYUp(new Vector3(ReadFloat(response, 1), ReadFloat(response, 5), ReadFloat(response, 9)));
                 Vector3 moments = new Vector3(ReadFloat(response, 13), ReadFloat(response, 17), ReadFloat(response, 21));
-                // Same Z-up frame as com/mesh, so it needs the same axis conversion. This is a
-                // proper rotation (not a reflection), so it composes safely with the service's
-                // principal-axis rotation via ordinary quaternion multiplication.
+                // Same Z-up frame as com/mesh, so it needs the same axis conversion. The conversion
+                // is a reflection, so the rotation is converted, not pre-multiplied; the moments
+                // keep the service's order.
                 Quaternion rawRotation = new Quaternion(ReadFloat(response, 25), ReadFloat(response, 29), ReadFloat(response, 33), ReadFloat(response, 37));
-                Quaternion rotation = StlMeshLoader.ZUpToYUpRotation * rawRotation;
+                Quaternion rotation = StlMeshLoader.ConvertZUpToYUpPrincipalAxes(rawRotation);
                 float armLength = ReadFloat(response, 41);
                 // armLength needs its own IsFinite check: com/moments/rotation get one via
                 // IsValid, but every comparison with NaN is false, so a NaN armLength would slip

@@ -255,7 +255,6 @@ namespace UAVSim.Tests.PlayMode
 
             // After: what Build Drone now does, moments on a worker thread, the rest on the main thread.
             Type fse = GameType("FrameStabilityEstimate");
-            GameType("StlMeshLoader").GetField("ZUpToYUpRotation").GetValue(null);
             object[] momentArgs = { stl, null, null };
             bool momentsOk = false;
             var worker = new System.Threading.Thread(() =>

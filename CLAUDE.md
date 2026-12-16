@@ -79,6 +79,7 @@ Spec: `.plans/real-flight-physics-spec.md`; results in DEVLOG 2026-10-20.
 
 - **Config:** `FlightConfig` reads `UAVSim/Assets/StreamingAssets/Flight/uav-neo.params` (the real drone's PX4 v1.17.0 params, made by `tools/extract-px4-params.py` from QGC `.tlog` files) and `flight-sim.json` (sim-only values, each with its source). Rate-loop gains are PX4 stock, never the file's. Exceptions decided by the owner: `MC_ROLL_P` / `MC_PITCH_P` 6.5, and yaw 1.0 = 1 rad/s.
 - **Motors:** sized so hover is at `MPC_THR_HOVER`; first-order lag (12.5 / 25 ms); one force per motor at its position; yaw reaction from spin direction. Motor index order is FR 0, FL 1, BL 2, BR 3 (`MotorQuadrants.MotorIndex`).
+- **Visual scale (2026-12-16):** custom frames are drawn at the default drone's visual scale, 4.5x (the prefab override on the uav-neo model), read at runtime as `CustomFrameLoader.VisualScale`; physics stays real size. The frame mesh and the propeller positions are drawn at x`VisualScale`; `Flight` divides it back out of the propeller positions (`FindMotorPositions`) and the mesh bounds (`ConfigureDrag`), so motor positions, allocation, authority, drag and `FrameStabilityEstimate` use real size. The convex collider is deliberately left at visual scale (the stock box collider is too), so ground contact matches what is drawn. `CustomFrameBounds` is the unscaled mesh bounds; `CustomFrameVisualBounds` is as drawn and is what the zoom fit uses. Nodes and STL stay real size in every input.
 - **Motor positions:** custom frames use the propeller transforms (placed by `CustomFrameLoader`). The stock drone uses an X layout from `armLength` (0.16 m), because its propeller visuals sit at about ±0.72 m and do not match its physics.
 - **Phase 2 (done 2026-10-20):** PX4 velocity/position and vertical loops; released sticks brake by tilting (setpoint ramp at `MPC_ACC_HOR`) then lock position; banking, brake drags, velocity snap and yaw velocity rotation removed. Tests in `Tests/PlayMode/FlightControlTests.cs`.
 - **Phase 3 (done 2026-10-20):** keyboard/controller fly PX4 POSCTL (`Flight.ControlMode`, set in `LevelManager.Update`); sticks are speed up to `KeyboardMaxSpeed` 10 m/s (30 m/s until phase 6) and climb up to `KeyboardMaxClimbRate` 10 m/s at 1.0 × `MaxSpeed` (owner values); `send_pcmd` keeps the tilt meaning.
@@ -130,14 +131,13 @@ Rejected unless: all values finite, quaternion `sqrMagnitude > 0`, all three mom
 
 - **`SelectedNodes[].position` must be in the STL's Z-up frame, in METERS.** Not Unity Y-up, not millimetres. `CustomFrameLoader.cs:90-93` applies `ConvertZUpToYUp` to them on the way back in, and the comment at `:92` states they are already metre-scale so no mm scaling is applied.
 - **The loaded mesh ends up in Unity Y-up, in metres.** Both conversions happen inside `StlMeshLoader.AddTriangle`, the single funnel for the ASCII and binary parse paths.
-- Conversion sites:
-  - Z-up → Y-up rotation, applied to normal + all 3 vertices: `StlMeshLoader.cs:137-140`
-  - mm → m scale, applied exactly once per triangle: `StlMeshLoader.cs:146-148` (constant at `:14`)
-  - Service `com` converted Z-up → Y-up, already metres: `CustomFrameLoader.cs:188`
-  - Service rotation composed: `rotation = ZUpToYUpRotation * rawRotation`, `CustomFrameLoader.cs:194`
-  - Inverse (Unity Y-up → STL Z-up), for UI-picked points heading to the service: `StlMeshLoader.cs:34-37`
-- **The loaded mesh is MIRRORED relative to the CAD source.** `ZUpToYUpRotation` (`StlMeshLoader.cs:22`) is `Quaternion.AngleAxis(90f, Vector3.right)` — a proper rotation, determinant +1. CAD exporters are right-handed Z-up; Unity is left-handed Y-up. A determinant +1 transform cannot flip handedness, so the geometry is reinterpreted mirrored. Deliberate and documented at `StlMeshLoader.cs:16-21`. See Open questions.
-- **Quadrants use CAD X and Y only; Z is ignored.** `MotorQuadrants.Classify` and `CustomFrameLoader.cs:104-106` convert first, then test the Unity `.z`/`.x`, which resolve to CAD `y`/`x`. So: `+Y = forward`, `+X = right`, `+Z = up and irrelevant to corner assignment`.
+- **CAD → Unity is the axis swap `(x, y, z) → (x, z, y)`** (fixed 2026-12-16). CAD is right-handed Z-up (+X right, +Y forward, +Z up); Unity is left-handed Y-up (+X right, +Y up, +Z forward), so the swap keeps the geometry: right way up, **not mirrored**. Before this, a +90° rotation about X sent CAD up to Unity down, so imported frames flew upside down (hidden by the symmetric cube).
+- Because the swap is a reflection in coordinates (determinant −1):
+  - `AddTriangle` swaps the 2nd and 3rd vertex so faces stay wound outward.
+  - A rotation is converted, never pre-multiplied: `ConvertZUpToYUpRotation(q)` = `(−x, −z, −y, w)` (P R P).
+  - The service's principal-axis rotation goes through `ConvertZUpToYUpPrincipalAxes(q)`: P R P, then a quarter turn about X, because P alone would also swap the y and z principal moments. The moments keep the service's order.
+- Conversion sites, all through `StlMeshLoader`: mesh vertices and normals (`AddTriangle`, which also applies mm → m exactly once per triangle); node positions (`CustomFrameLoader.RepositionPropellers`, `FrameStabilityEstimate`, `MotorQuadrants.Classify`); service `com` and rotation (`CustomFrameLoader.TryRequestMassProperties`); the inverse `ConvertYUpToZUp` (same swap, orphaned builder UI only).
+- **Quadrants use CAD X and Y only; Z is ignored.** `MotorQuadrants.Classify` and `CustomFrameLoader.RepositionPropellers` convert first, then test the Unity `.z`/`.x`, which resolve to CAD `y`/`x`. So: `+Y = forward`, `+X = right`, `+Z = up and irrelevant to corner assignment`.
 - Boundaries are **asymmetric and origin-based**: `isFront` is `y >= 0` (so `y == 0` is FRONT), `isLeft` is `x < 0` (so `x == 0` is RIGHT). A motor at the origin classifies FRONT-RIGHT.
 - The split planes are `x = 0` / `y = 0` in the **CAD file's own origin** — NOT the computed COM and NOT the mesh bounds centre. A model exported with its origin at a corner puts all four motors in one quadrant. `RepositionPropellers` never receives `com`.
 - A plus-configuration quad (motors on the axes) **cannot be classified** by this logic.
@@ -302,7 +302,6 @@ A preset is a saved copy of one import: the STL path, the density, and the fille
 - click-to-place, raycasting
 - add/remove rows by creating or destroying row objects from code, marker objects. (Add/remove by showing and hiding the 12 hand-built rows IS built; see above.)
 - non-quadcopter layouts (hex, octo, plus-configuration)
-- fixing the CAD↔Unity mirror for chiral frames (deferred; see Open questions)
 
 ## Hard constraint: no procedural UI
 
@@ -316,7 +315,7 @@ A preset is a saved copy of one import: the STL path, the density, and the fille
 ## Retracted theories — do NOT re-chase these
 
 - **Animator / animation clip causing the visual spin** — ruled out, not the cause. (UNVERIFIED in this session; carried from prior diagnosis.)
-- **Missing winding-order swap** — deliberately absent and CORRECT. The Z-up→Y-up conversion is a proper rotation, so winding is preserved; adding a 2nd/3rd vertex swap would invert faces. Rationale in-code at `StlMeshLoader.cs:19-21`.
+- **"The winding-order swap is deliberately absent"** — no longer true (2026-12-16). The Z-up→Y-up conversion is now the Y/Z swap, a reflection, so `StlMeshLoader.AddTriangle` must swap the 2nd and 3rd vertex. Removing either swap without the other inverts the faces.
 - **`AddForceAtPosition` using local instead of world space** — ruled out, not the cause. (UNVERIFIED in this session.)
 - **A `CustomFrameLoader` entry-point method** — none exists. `TryRequestMassProperties` (2026-12-15) only sends the request; it does not start an import or load a scene.
 
@@ -324,7 +323,6 @@ A preset is a saved copy of one import: the STL path, the density, and the fille
 
 - `Flight.cs` was audited on 2026-10-13 (`docs/flight-audit-2026-10-13.md`). **The climbing symptom is fixed (2026-10-14):** fixed attitude gains made frames with roll/pitch inertia below about 0.00165 kg·m² or yaw inertia below about 0.00555 kg·m² unstable, and the motor-saturation rule turned that into a runaway climb. **Superseded 2026-10-20 by real-flight-physics phase 1** (see Flight model): the inertia gain scaling was replaced by PX4 loops and allocation. Yaw now gives way first through `MC_AIRMODE` 0 desaturation, and the light 1.2 kg and 0.28 kg frames hover. Also fixed in phase 1: the mirrored sign tables (removed), the `CrashSystem` `MotorHealth` index (now by corner), and COM offset and motor positions now affect flight (lever-rule test). Correction: a NaN `armLength` would make every motor 0 rad/s (`Mathf.Max(NaN, 0f)` returns 0), so the drone would fall, not climb. That hole is closed at `CustomFrameLoader.cs` (`!IsFinite(armLength)`).
 - `mass_composer.py` and `udp_listener.py` were code-reviewed and fixed on 2026-12-15 (see "Python-side changes"). The copies Unity runs are in this repo at `UAVSim/Assets/MassService~/mass-properties/` (since `282d53c`), with dependencies pinned in `tools/mass-service-requirements.txt`; the originals live in the MassCompose repo (see Architecture).
-- The mirror (see Coordinate conventions): harmless on a symmetric X-quad, wrong on chiral geometry. **Deferred, not fixed.**
 - The visual spin of the mock drone remains unexplained.
 - Preset STL paths are absolute. If the student moves or renames the `.stl`, the preset loads with a missing file. Decide whether to store a copy of the STL next to the preset file instead. Not decided.
 

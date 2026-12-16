@@ -122,7 +122,13 @@ namespace UAVSim.Tests.PlayMode
             int otherSolid = 0;
             foreach (Collider c in drone.GetComponentsInChildren<Collider>(true))
                 if (c != hull && c.enabled && !c.isTrigger) otherSolid++;
-            float gap = GroundGap();
+            // Lowest point of the level hull against the ground under it. Not GroundGap(): for the
+            // upright 7-inch hull, SweepTest and ComputePenetration report 11 mm while the hull's
+            // bounds, a ray onto its underside and its lowest vertex are all on the pad (0.1 mm).
+            float ground = float.MinValue;
+            foreach (RaycastHit h in Physics.RaycastAll(drone.transform.position + Vector3.up, Vector3.down, 3f, ~0, QueryTriggerInteraction.Ignore))
+                if (h.rigidbody != rb) ground = Mathf.Max(ground, h.point.y);
+            float gap = hull.bounds.min.y - ground;
             float tilt = Vector3.Angle(drone.transform.up, Vector3.up);
             Report($"{frame.name} at rest: hull bounds {hull.bounds.size:F4} m; other solid colliders {otherSolid}; gap {gap * 1000:F1} mm; tilt {tilt:F2} deg; " +
                    $"vertical speed {rb.linearVelocity.y:F4} m/s");

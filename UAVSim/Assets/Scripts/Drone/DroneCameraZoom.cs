@@ -69,7 +69,7 @@ public class DroneCameraZoom : MonoBehaviour
     {
         // CustomFrameLoader runs its Awake (DefaultExecutionOrder -100) before this Start, so
         // CustomFrameBounds is already populated here if a custom STL frame was loaded.
-        Bounds? customBounds = this.frameLoader != null ? this.frameLoader.CustomFrameBounds : null;
+        Bounds? customBounds = this.frameLoader != null ? this.frameLoader.CustomFrameVisualBounds : null; // as drawn (scaled), not real size
         this.baseZoomMultiplier = customBounds.HasValue ? this.ComputeAutoFitMultiplier(customBounds.Value) : 1f;
         this.SetZoom(InitialSliderValue);
     }
