@@ -13,34 +13,51 @@ public static class StlMeshLoader
 {
     public const float MillimetersToMeters = 0.001f;
 
-    // The source CAD tool exports Z-up; Unity is Y-up. This is a proper +90 deg rotation
-    // about local X ((x,y,z) -> (x,-z,y)), verified to flip Z-up "top" to Y-up "top" -
-    // NOT a Y/Z swap, which would be a mirror (reflection) and put the mesh upside-down.
-    // Being a proper rotation (not a reflection) also means triangle winding stays correct
-    // on its own, and this same rotation can be safely composed with other rotations
-    // (e.g. an inertia-tensor principal-axis rotation) via ordinary quaternion multiplication.
-    public static readonly Quaternion ZUpToYUpRotation = Quaternion.AngleAxis(90f, Vector3.right);
-
+    // The source CAD tool is right-handed Z-up (+X right, +Y forward, +Z up); Unity is left-handed
+    // Y-up (+X right, +Y up, +Z forward). The map that keeps the geometry is the axis swap
+    // (x, y, z) -> (x, z, y). It is a reflection in coordinates (determinant -1), so mesh triangles
+    // need their winding reversed (AddTriangle) and rotations cannot simply be pre-multiplied by a
+    // quaternion (ConvertZUpToYUpRotation). Every CAD <-> Unity conversion goes through these.
     public static Vector3 ConvertZUpToYUp(Vector3 v)
     {
-        return ZUpToYUpRotation * v;
+        return new Vector3(v.x, v.z, v.y);
     }
 
     /// <summary>
-    /// Inverse of <see cref="ConvertZUpToYUp"/> - used by the drone builder UI to convert a
-    /// point picked on the (already Y-up, meter-scale) preview mesh back into the STL's raw
-    /// Z-up frame, matching what CustomFrameLoader expects for node positions.
+    /// Inverse of <see cref="ConvertZUpToYUp"/> (the same swap) - used by the drone builder UI to
+    /// convert a point picked on the (already Y-up, meter-scale) preview mesh back into the STL's
+    /// raw Z-up frame, matching what CustomFrameLoader expects for node positions.
     /// </summary>
     public static Vector3 ConvertYUpToZUp(Vector3 v)
     {
-        return Quaternion.Inverse(ZUpToYUpRotation) * v;
+        return ConvertZUpToYUp(v);
+    }
+
+    /// <summary>
+    /// A CAD-frame rotation as the same rotation in Unity axes (P R P, P the swap):
+    /// result * ConvertZUpToYUp(v) == ConvertZUpToYUp(q * v). A reflected rotation turns the other
+    /// way about the swapped axis, hence the negated vector part.
+    /// </summary>
+    public static Quaternion ConvertZUpToYUpRotation(Quaternion q)
+    {
+        return new Quaternion(-q.x, -q.z, -q.y, q.w);
+    }
+
+    /// <summary>
+    /// The mass service's principal-axis rotation as a Rigidbody.inertiaTensorRotation that keeps
+    /// the principal moments in the service's order. Swapping axes also swaps the second and third
+    /// principal axes (P diag(Ix, Iy, Iz) P = diag(Ix, Iz, Iy)), so the converted rotation is
+    /// followed by a quarter turn about X that puts them back.
+    /// </summary>
+    public static Quaternion ConvertZUpToYUpPrincipalAxes(Quaternion q)
+    {
+        return ConvertZUpToYUpRotation(q) * Quaternion.AngleAxis(90f, Vector3.right);
     }
 
     /// <summary>
     /// Parses an ASCII or binary STL into plain lists, already in Unity Y-up metres (the same values
     /// TryLoadStl puts in its Mesh). Thread-safe: creates no Unity object and does not log. Pass
-    /// null for normals to skip them. Touch <see cref="ZUpToYUpRotation"/> on the main thread
-    /// before calling this from a worker, so the static is initialised there.
+    /// null for normals to skip them.
     /// </summary>
     public static bool TryParseStl(string path, List<Vector3> vertices, List<Vector3> normals, List<int> triangles, out string error)
     {
@@ -156,9 +173,12 @@ public static class StlMeshLoader
 
     private static void AddTriangle(List<Vector3> vertices, List<Vector3> normals, List<int> triangles, Vector3 normal, Vector3 a, Vector3 b, Vector3 c)
     {
+        // The axis swap is a reflection, so the 2nd and 3rd vertex trade places to keep the faces
+        // wound outward (volume stays positive, faces stay visible).
         a = ConvertZUpToYUp(a);
-        b = ConvertZUpToYUp(b);
-        c = ConvertZUpToYUp(c);
+        Vector3 second = ConvertZUpToYUp(c);
+        c = ConvertZUpToYUp(b);
+        b = second;
         if (normals != null)
         {
             normal = ConvertZUpToYUp(normal);

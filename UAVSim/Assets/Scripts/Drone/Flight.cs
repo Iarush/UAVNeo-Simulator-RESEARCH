@@ -1109,6 +1109,10 @@ public class Flight : DroneModule
     /// Custom frames touch the ground through a convex MeshCollider on the imported mesh (Unity
     /// simplifies the hull to at most 255 faces); the prefab's box colliders, sized for the stock
     /// body, are disabled. Falls back to a box around the mesh bounds if the hull cannot be made.
+    /// The collider sits on the visual's transform, so it is at the visual scale
+    /// (CustomFrameLoader.VisualScale), like the stock drone's box colliders (about 1 m for a 0.32 m
+    /// drone): ground contact and landing height match what is drawn. Mass, COM and inertia are
+    /// explicit, so the larger collider does not change them.
     /// </summary>
     private void AddCustomFrameCollider()
     {
@@ -1383,10 +1387,14 @@ public class Flight : DroneModule
     {
         bool[] seen = new bool[4];
         int count = 0;
+        // The propellers are drawn at the frame's visual scale (CustomFrameLoader.VisualScale);
+        // physics uses real size, so divide it out.
+        CustomFrameLoader loader = this.GetComponent<CustomFrameLoader>();
+        float visualScale = loader != null && loader.VisualScale > 0f ? loader.VisualScale : 1f;
         foreach (Transform t in this.GetComponentsInChildren<Transform>(true))
         {
             if (!t.name.StartsWith("Propeller_")) continue;
-            Vector3 local = this.transform.InverseTransformPoint(t.position);
+            Vector3 local = this.transform.InverseTransformPoint(t.position) / visualScale;
             int index = MotorQuadrants.MotorIndex(MotorQuadrants.ClassifyUnity(local));
             if (seen[index]) { count = -1; break; }
             seen[index] = true;
@@ -1558,6 +1566,9 @@ public class Flight : DroneModule
             foreach (MeshFilter mf in this.GetComponentsInChildren<MeshFilter>(false))
                 if (mf.sharedMesh != null && mf.sharedMesh.bounds == loader.CustomFrameBounds)
                     Add(mf.sharedMesh.bounds, mf.transform);
+            // The mesh is drawn at the visual scale; drag uses the real size.
+            float visualScale = loader.VisualScale > 0f ? loader.VisualScale : 1f;
+            b = new Bounds(b.center / visualScale, b.size / visualScale);
             source = "custom frame mesh";
         }
         else

@@ -8,6 +8,28 @@ in CLAUDE.md and have not been checked file by file.
 
 ---
 
+## 2026-12-16 — Imported frames were upside down and mirrored
+
+`StlMeshLoader` converted CAD Z-up to Unity Y-up with a +90 deg rotation about X, `(x, y, z) -> (x, -z, y)`, so CAD up became Unity down. The symmetric cube tests could not see it. It is now the axis swap `(x, y, z) -> (x, z, y)`, which also removes the documented CAD/Unity mirror.
+
+- `StlMeshLoader`: swap for points and normals, 2nd/3rd triangle vertex swapped (the swap is a reflection), `ConvertZUpToYUpRotation` (P R P) and `ConvertZUpToYUpPrincipalAxes` (P R P then 90 deg about X, so the principal moments keep the service's order). `ZUpToYUpRotation` is gone.
+- `CustomFrameLoader` uses the new principal-axis conversion; `ImportPageUI` no longer touches the removed static. `MotorQuadrants`, `PropellerSpin` and `FrameStabilityEstimate` needed no change: CAD x/y still map to Unity x/z, so corners and spin directions are the same.
+- Tests: new `FlightFrameOrientationTests` (lopsided frame: bounds, winding, volume, COM, full inertia tensor to 1e-7; rotation conversion against the swap). `Drone7InchTests` expects the swap. `CustomFrame_RestsOnConvexCollider_*` now measures lowest hull point minus ground: for the upright 7-inch hull `SweepTest`/`ComputePenetration` report 11 mm (cause unknown) while hull bounds, a ray onto its underside and its lowest vertex are all on the launch pad.
+- Measured: cube mass 1.7 kg, COM 0, moments 0.006167/0.006167/0.010667, off-centre case COM x 0.02941 and 0.006167/0.009696/0.014196, all unchanged. LongNose (density 1600, 7 nodes): Unity COM (0, +0.0211, +0.0206) (was y -0.0211), mesh y -0.0365..+0.0770 (legs below), hovers at mean throttle 0.500, tilt 0.000 deg, drift 0.00 cm.
+
+## 2026-12-16 — Custom frames drawn at the default drone's 4.5x visual scale
+
+Imported frames are 1:1 (a real 0.3 m frame), while the default drone's visual is drawn 4.5x (prefab override on the uav-neo model; its physics is real size). A real-size frame therefore looked about 4.5x smaller than the stock drone in the maps. Now **visual x4.5, physics real size** for custom frames too.
+
+- `CustomFrameLoader`: `VisualScale` is read at runtime from the transform the stock propellers hang from (no second 4.5). `customFrameVisual.localScale` is set to it, and the propellers are placed at motor position x scale. New `CustomFrameVisualBounds` (mesh bounds x scale); `CustomFrameBounds` stays the unscaled mesh bounds.
+- `Flight`: `FindMotorPositions` and `ConfigureDrag` divide `VisualScale` out, so motor positions, allocation, authority, drag and rotor drag are unchanged. `DroneCameraZoom` fits to `CustomFrameVisualBounds`.
+- **Collider:** left at visual scale (the convex hull sits on the scaled visual). The stock drone's box collider is about 1 m for a 0.32 m drone, so it is at visual scale too; ground contact and landing height match what is drawn. Mass, COM and inertia are explicit, so the bigger hull changes nothing there.
+- Propeller visuals still scale with arm length (`SetPropellerPositions`), so a frame with the stock arm gets stock-sized props.
+- Tests: `Drone7InchTests` now expects propellers at x`VisualScale` (diameter divided by it) and checks zoom visibility only at the default zoom and further out (the closest steps crop a larger drawn frame by design).
+- Measured (cube, 1000 kg/m3): log lines before and after are identical for `[Flight] Motors` positions, `Drag` bounds/areas, mass 1.7 kg, moments 0.006167/0.006167/0.010667; the visual is 0.45 m (was 0.1 m) and the collider hull 0.4502 m. Rest gap -0.2 mm. Default drone lines unchanged. `Land_DescendsAndDisarms_DefaultDrone` fails by 0.002-0.003 m/s over its 0.63 limit with and without this change (0.6331 on clean HEAD).
+
+---
+
 ## 2026-12-15 — Large STL imports: compute at Build Drone, 2M-triangle limit
 
 Owner request: allow STLs above the 250k-triangle limit. The owner chose "compute at Build

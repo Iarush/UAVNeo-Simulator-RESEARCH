@@ -209,10 +209,6 @@ public class ImportPageUI : MonoBehaviour
         CustomFrameLoader.SelectedNodes.Clear();
         CustomFrameLoader.ClearBuildCache();
 
-        // Initialise StlMeshLoader's static rotation here, on the main thread, before the worker
-        // uses it to convert the reply.
-        _ = StlMeshLoader.ZUpToYUpRotation;
-
         var job = new BuildJob { path = selectedPath, density = density, nodes = nodes, key = key, clickMs = clickTimer.ElapsedMilliseconds };
         buildJob = job;
         nodePlacement.SetBuildInProgress(true);

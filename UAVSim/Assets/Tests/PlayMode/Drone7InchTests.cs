@@ -32,9 +32,9 @@ namespace UAVSim.Tests.PlayMode
         private const int ServicePort = 5070;
         private const double PropDiameterMm = 7 * 25.4;
 
-        // CAD Z-up -> Unity Y-up as documented in CLAUDE.md (StlMeshLoader.ZUpToYUpRotation,
-        // AngleAxis(90, X)): (x, y, z) -> (x, -z, y).
-        private static readonly double[,] CadToUnity = { { 1, 0, 0 }, { 0, 0, -1 }, { 0, 1, 0 } };
+        // CAD Z-up -> Unity Y-up as documented in CLAUDE.md (StlMeshLoader.ConvertZUpToYUp):
+        // the axis swap (x, y, z) -> (x, z, y).
+        private static readonly double[,] CadToUnity = { { 1, 0, 0 }, { 0, 0, 1 }, { 0, 1, 0 } };
 
         [Serializable]
         private class NodeJson
@@ -312,7 +312,7 @@ namespace UAVSim.Tests.PlayMode
 
             var cam = (Camera)Get(drone, "PrimaryCamera");
             Assert.IsNotNull(cam);
-            var bounds = (Bounds)Get(frameLoader, "CustomFrameBounds");
+            var bounds = (Bounds)Get(frameLoader, "CustomFrameVisualBounds");
 
             // Fixed 1/20 s frames: the chase camera lerps 40% of the way per frame, so 40 frames settle it.
             Time.captureDeltaTime = 1f / 20f;
@@ -342,7 +342,11 @@ namespace UAVSim.Tests.PlayMode
                     target = now;
                 }
                 distances.Add(target);
-                AssertDroneVisible(cam, bounds, $"slider {value:F1}");
+                // The frame is drawn at the visual scale, so the closest zoom steps (factor < 1 of the
+                // auto-fit distance, by design) crop it. It must be fully visible at the default
+                // framing and further out.
+                if (value <= (float)GetStatic(zoom.GetType(), "InitialSliderValue") + 1e-3f)
+                    AssertDroneVisible(cam, bounds, $"slider {value:F1}");
             }
 
             for (int s = 1; s <= steps; s++)
@@ -387,10 +391,13 @@ namespace UAVSim.Tests.PlayMode
 
                 NodeJson motor = MotorFor(quad);
                 double[] u = MatVec(CadToUnity, new[] { motor.x, motor.y, motor.z });
-                Vector3 expected = new Vector3((float)u[0], (float)u[1], (float)u[2]);
+                // Propellers are drawn at the frame's visual scale (the default drone's 4.5x);
+                // physics positions are real size (divided back out in Flight).
+                float visualScale = (float)Get(frameLoader, "VisualScale");
+                Vector3 expected = new Vector3((float)u[0], (float)u[1], (float)u[2]) * visualScale;
                 float offsetMm = (propLocalPos[p] - expected).magnitude * 1000f;
 
-                double diameterMm = PropDiameter(p) * 1000.0;
+                double diameterMm = PropDiameter(p) * 1000.0 / visualScale;
                 Report($"{p.name} {QuadName(quad)}: {offsetMm:F3} mm from {motor.name}, diameter {diameterMm:F1} mm");
                 Assert.Less(offsetMm, 0.5f, $"{p.name} is not on {motor.name}");
                 Assert.AreEqual(PropDiameterMm, diameterMm, 5.0, $"{p.name} is not 7-inch");
