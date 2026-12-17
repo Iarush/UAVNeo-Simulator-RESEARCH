@@ -56,6 +56,15 @@ public class CrashSystem : MonoBehaviour
     private const int sparkCountMedium = 50;
     private const int sparkCountHard = 80;
 
+    // ── Propeller contact: sparks and bounce ──
+    private const float propSparkInterval = 0.12f;   // per disc (s)
+    private const float propScrapeSpeed = 0.2f;      // below this a stopped prop makes no sparks (m/s)
+    private const float bounceMinApproach = 0.3f;    // slower touches do not push back (m/s)
+    private const float bounceRestitution = 0.5f;
+    private const float bounceMinSpeed = 1.0f;       // separation speed after a bounce (m/s)
+    private const float bounceMaxSpeed = 5.0f;
+    private const float bounceInterval = 0.15f;      // (s)
+
     // ── Camera shake ──
     private const float shakeDecay = 6f;
 
@@ -155,6 +164,10 @@ public class CrashSystem : MonoBehaviour
     private ParticleSystem activeSmokeSystem;
     private Coroutine stunCoroutine;
     private float lastDamageTime = -999f;
+
+    private readonly Dictionary<Collider, float> lastPropSpark = new Dictionary<Collider, float>();
+    private float lastBounceTime = -999f;
+    private Material sparkMaterial;
 
     // ── Camera shake ──
     private float shakeIntensity = 0f;
@@ -360,6 +373,10 @@ public class CrashSystem : MonoBehaviour
         if (collision.collider.isTrigger) return;
         if (IsDestroyed) return;
         if (collision.gameObject.name.StartsWith(debrisNamePrefix)) return;
+
+        // Before the damage threshold and cooldown: every prop contact sparks and can bounce.
+        HandlePropContact(collision, true);
+
         if (Time.time - lastDamageTime < damageCooldown) return;
 
         float impactSpeed = collision.relativeVelocity.magnitude / velocityDisplayScale;
@@ -377,6 +394,51 @@ public class CrashSystem : MonoBehaviour
             HandleMediumCrash(contactPoint, contactNormal, impactSpeed);
         else
             HandleMinorCrash(contactPoint, contactNormal, impactSpeed);
+    }
+
+    private void OnCollisionStay(Collision collision)
+    {
+        if (collision.collider.isTrigger || IsDestroyed) return;
+        if (collision.gameObject.name.StartsWith(debrisNamePrefix)) return;
+        HandlePropContact(collision, false);
+    }
+
+    /// <summary>
+    /// Sparks where a propeller disc touches an obstacle (rate-limited per disc), and on a new
+    /// contact in flight pushes the drone away along the contact normal. PhysX only applies the
+    /// discs' bounciness above the project's 2 m/s bounce threshold, so slower hits need the push.
+    /// </summary>
+    private void HandlePropContact(Collision collision, bool entering)
+    {
+        bool armed = flight != null && flight.IsArmed;
+        float speed = collision.relativeVelocity.magnitude;
+        for (int i = 0; i < collision.contactCount; i++)
+        {
+            ContactPoint contact = collision.GetContact(i);
+            Collider disc = contact.thisCollider;
+            if (disc == null || disc.name != Flight.PropellerHitboxName) continue;
+
+            // Spinning blades spark while they touch; stopped ones only when scraped.
+            if ((armed || speed > propScrapeSpeed) &&
+                (!lastPropSpark.TryGetValue(disc, out float last) || Time.time - last >= propSparkInterval))
+            {
+                lastPropSpark[disc] = Time.time;
+                SpawnSparks(contact.point, contact.normal, (int)Mathf.Clamp(8f + 2f * speed, 8f, sparkCountMinor));
+            }
+
+            // No push off the ground (normal up), so landing and tip-overs are unaffected.
+            if (!entering || !armed || contact.normal.y > 0.7f || Time.time - lastBounceTime < bounceInterval)
+                continue;
+            float approach = Mathf.Abs(Vector3.Dot(collision.relativeVelocity, contact.normal));
+            if (approach < bounceMinApproach) continue;
+
+            Vector3 otherVelocity = collision.rigidbody != null ? collision.rigidbody.linearVelocity : Vector3.zero;
+            float separating = Vector3.Dot(rBody.linearVelocity - otherVelocity, contact.normal);
+            float target = Mathf.Clamp(bounceRestitution * approach, bounceMinSpeed, bounceMaxSpeed);
+            if (separating < target)
+                rBody.AddForce(contact.normal * ((target - separating) * rBody.mass), ForceMode.Impulse);
+            lastBounceTime = Time.time;
+        }
     }
 
     private void ClampPostCrashAngularVelocity()
@@ -609,6 +671,8 @@ public class CrashSystem : MonoBehaviour
 
     private void IgnoreCollisionWithDrone(Collider debrisCollider)
     {
+        // Re-read: Flight.Start may add the propeller hitboxes after this Start cached the list.
+        droneColliders = GetComponentsInChildren<Collider>(true);
         if (droneColliders == null || debrisCollider == null) return;
         foreach (Collider dc in droneColliders)
         {
@@ -626,6 +690,9 @@ public class CrashSystem : MonoBehaviour
         if (index >= propellerTransforms.Length || propellerTransforms[index] == null) return;
         foreach (Renderer r in propellerTransforms[index].GetComponentsInChildren<Renderer>())
             r.enabled = visible;
+        // The propeller's disc hitbox (Flight.AddPropellerHitboxes) goes with it.
+        Collider disc = flight != null ? flight.GetPropellerHitbox(propellerTransforms[index]) : null;
+        if (disc != null) disc.enabled = visible;
     }
 
     private void ReattachAllParts()
@@ -693,6 +760,7 @@ public class CrashSystem : MonoBehaviour
         sparkObj.transform.rotation = Quaternion.LookRotation(normal);
 
         ParticleSystem ps = sparkObj.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear); // it starts playing when added
         var main = ps.main;
         main.duration = 0.3f;
         main.loop = false;
@@ -718,7 +786,10 @@ public class CrashSystem : MonoBehaviour
         shape.radius = 0.03f;
 
         var renderer = sparkObj.GetComponent<ParticleSystemRenderer>();
-        renderer.material = CreateParticleMaterial(new Color(1f, 0.95f, 0.6f, 1f));
+        // One shared material: scraping props spawn sparks often.
+        if (sparkMaterial == null)
+            sparkMaterial = CreateParticleMaterial(new Color(1f, 0.95f, 0.6f, 1f));
+        renderer.sharedMaterial = sparkMaterial;
         renderer.renderMode = ParticleSystemRenderMode.Stretch;
         renderer.lengthScale = 2.5f;
         renderer.velocityScale = 0.08f;
@@ -759,6 +830,7 @@ public class CrashSystem : MonoBehaviour
         smokeObj.transform.localPosition = new Vector3(0, 0.16f, 0);
 
         ParticleSystem ps = smokeObj.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear); // it starts playing when added
         var main = ps.main;
         main.duration = 0f;
         main.loop = true;
