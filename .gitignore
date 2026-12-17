@@ -76,3 +76,10 @@ UAVSim/graphify-out/
 # Stray Unity test scene
 UAVSim/Assets/InitTestScene*.unity
 UAVSim/Assets/InitTestScene*.unity.meta
+
+# Unity recovery scenes, temp scene and upgrade backups (local only, never committed)
+UAVSim/Assets/_Recovery/
+UAVSim/Assets/_Recovery.meta
+UAVSim/Assets/_TEMP_MainSceneCheck.unity*
+UAVSim/UpgradeLog*.htm
+UAVSim/Backup/
