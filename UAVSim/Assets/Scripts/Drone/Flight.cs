@@ -310,6 +310,12 @@ public class Flight : DroneModule
     /// <summary>PX4 smooth takeoff (TakeoffHandling, MPC_TKO_RAMP_T): the climb-rate limit ramps
     /// from 0 to takeoffSpeed over this time (s) after arming.</summary>
     private float takeoffRampTime = 3f;
+
+    /// <summary>Keyboard/controller takeoff (flight-sim.json keyboard*): higher and faster than the
+    /// send_pcmd takeoff above, which labs rely on.</summary>
+    private float keyboardLaunchAltitude = 3f, keyboardTakeoffSpeed = 2f, keyboardTakeoffRampTime = 1f;
+
+    private float LaunchAltitudeForMode => this.Mode == ControlMode.PosCtl ? this.keyboardLaunchAltitude : this.launchAltitude;
     private float launchTime;
 
     /// <summary>Acceleration of the takeoff/landing climb setpoint, jerk-limited at MPC_JERK_MAX (m/s^2).</summary>
@@ -456,7 +462,7 @@ public class Flight : DroneModule
         IsLaunching = true;
         IsLanding = false;
         groundY = this.transform.position.y;
-        TargetAltitude = this.transform.position.y + launchAltitude;
+        TargetAltitude = this.transform.position.y + this.LaunchAltitudeForMode;
         ResetPositionController();
         ResetRateController();
 
@@ -473,7 +479,7 @@ public class Flight : DroneModule
         IsLaunching = true;
         IsLanding = false;
         groundY = this.transform.position.y;
-        TargetAltitude = this.transform.position.y + launchAltitude;
+        TargetAltitude = this.transform.position.y + this.LaunchAltitudeForMode;
 
         // Clean start for relaunch (a respawn is a teleport)
         this.rBody.linearVelocity = Vector3.zero;
@@ -614,6 +620,7 @@ public class Flight : DroneModule
         // collider change, which would otherwise make Unity recompute them.
         if (this.customMass > 0f)
             AddCustomFrameCollider();
+        AddPropellerHitboxes();
 
         // === Configure Rigidbody for accurate physics ===
         this.rBody.useGravity = true;
@@ -788,7 +795,9 @@ public class Flight : DroneModule
                 if (IsLaunching)
                 {
                     this.launchTime += dt;
-                    float climbLimit = this.takeoffSpeed * Mathf.Clamp01(this.launchTime / Mathf.Max(this.takeoffRampTime, dt));
+                    float speed = posCtl ? this.keyboardTakeoffSpeed : this.takeoffSpeed;
+                    float rampTime = posCtl ? this.keyboardTakeoffRampTime : this.takeoffRampTime;
+                    float climbLimit = speed * Mathf.Clamp01(this.launchTime / Mathf.Max(rampTime, dt));
                     target = Mathf.Clamp(this.zP * (TargetAltitude - this.transform.position.y), -this.zVelMaxDown, climbLimit);
                 }
                 else if (IsLanding)
@@ -1153,6 +1162,136 @@ public class Flight : DroneModule
         }
         Debug.Log($"[Flight] Custom frame collider: convex MeshCollider on '{visual.name}', bounds {hull.bounds.size:F4} m" +
                   (hullSource == visual.sharedMesh ? "" : $" (from {hullSource.vertexCount} support points of {visual.sharedMesh.vertexCount} vertices)"));
+    }
+
+    /// <summary>Name of the child that carries each propeller's disc collider.</summary>
+    public const string PropellerHitboxName = "PropellerHitbox";
+
+    /// <summary>Sides of the polygonal disc; the 24-gon's radius is within 0.9% of a true circle.</summary>
+    private const int PropellerHitboxSides = 24;
+
+    /// <summary>Thinnest the disc may be, as a fraction of its radius, so fast hits do not tunnel through it.</summary>
+    private const float PropellerHitboxMinThicknessRatio = 0.06f;
+
+    /// <summary>Restitution of the discs (PhysX only applies it above the project's 2 m/s bounce
+    /// threshold; CrashSystem adds the push for slower hits).</summary>
+    private const float PropellerBounciness = 0.5f;
+
+    private static Mesh propellerDiscMesh;
+
+    private readonly Dictionary<Transform, Collider> propellerHitboxes = new Dictionary<Transform, Collider>();
+
+    /// <summary>The disc collider standing for a Propeller_N transform, or null if it has none.</summary>
+    public Collider GetPropellerHitbox(Transform propeller)
+    {
+        return propeller != null && this.propellerHitboxes.TryGetValue(propeller, out Collider c) ? c : null;
+    }
+
+    /// <summary>
+    /// Gives each Propeller_N a flat disc collider (convex 24-sided prism, 48 vertices, one shared
+    /// mesh for all props) the size of the propeller as drawn, so props hit walls instead of passing
+    /// through them. The disc is sized from the propeller's own mesh bounds at Start, after
+    /// PropellerSpin.SetPropellerPositions has scaled the props for a custom frame, so it follows
+    /// any prop size. It is a child of the drone, not of the propeller: PropellerSpin turns the
+    /// propeller every frame, and a collider that moves relative to its Rigidbody lets fast hits
+    /// sink into walls (by a different amount on each prop). Mass, COM and inertia are explicit, so
+    /// the extra colliders do not change them. CrashSystem disables a disc when its arm breaks off.
+    /// </summary>
+    private void AddPropellerHitboxes()
+    {
+        if (propellerDiscMesh == null)
+            propellerDiscMesh = BuildDiscMesh(PropellerHitboxSides);
+
+        var bounce = new PhysicsMaterial("PropellerBounce")
+        {
+            bounciness = PropellerBounciness,
+            bounceCombine = PhysicsMaterialCombine.Maximum,
+            dynamicFriction = 0.2f,
+            staticFriction = 0.2f,
+            frictionCombine = PhysicsMaterialCombine.Minimum,
+        };
+
+        this.propellerHitboxes.Clear();
+        foreach (Transform prop in this.GetComponentsInChildren<Transform>(true))
+        {
+            if (!prop.name.StartsWith("Propeller_")) continue;
+
+            // Propeller-local bounds of every mesh under the prop (the spin axis is local Y).
+            bool any = false;
+            Bounds b = default;
+            foreach (MeshFilter mf in prop.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf.sharedMesh == null) continue;
+                Bounds mb = mf.sharedMesh.bounds;
+                for (int c = 0; c < 8; c++)
+                {
+                    Vector3 corner = mb.center + Vector3.Scale(mb.extents,
+                        new Vector3((c & 1) == 0 ? -1 : 1, (c & 2) == 0 ? -1 : 1, (c & 4) == 0 ? -1 : 1));
+                    Vector3 p = prop.InverseTransformPoint(mf.transform.TransformPoint(corner));
+                    if (!any) { b = new Bounds(p, Vector3.zero); any = true; }
+                    else b.Encapsulate(p);
+                }
+            }
+            if (!any) continue;
+
+            // As drawn, in metres. The drone root is unscaled.
+            Vector3 ls = prop.lossyScale;
+            float planScale = Mathf.Max(Mathf.Abs(ls.x), Mathf.Abs(ls.z));
+            float radius = Mathf.Max(b.extents.x, b.extents.z) * planScale;
+            if (radius <= 0f) continue;
+            float thickness = Mathf.Max(b.size.y * Mathf.Abs(ls.y), radius * PropellerHitboxMinThicknessRatio);
+
+            GameObject go = new GameObject(PropellerHitboxName);
+            // "Ignore Raycast": the discs still collide, but the depth camera and level raycasts
+            // (Constants.IgnoreUIMask) do not see the drone's own propellers.
+            go.layer = 2;
+            go.transform.SetParent(this.transform, false);
+            go.transform.localPosition = this.transform.InverseTransformPoint(prop.TransformPoint(b.center));
+            // The disc is symmetric, so only its axis matters (a flipped prop axis gives the same disc).
+            go.transform.localRotation = Quaternion.FromToRotation(Vector3.up,
+                this.transform.InverseTransformDirection(prop.up));
+            go.transform.localScale = new Vector3(radius, thickness, radius);
+
+            MeshCollider mc = go.AddComponent<MeshCollider>();
+            mc.sharedMesh = propellerDiscMesh;
+            mc.convex = true;
+            mc.sharedMaterial = bounce;
+            this.propellerHitboxes[prop] = mc;
+
+            Debug.Log($"[Flight] Propeller hitbox for '{prop.name}': centre {go.transform.localPosition:F3}, disc radius {radius:F3} m, thickness {thickness:F3} m (as drawn).");
+        }
+        if (this.propellerHitboxes.Count == 0)
+            Debug.LogWarning("[Flight] No propeller meshes found; propellers have no hitbox.");
+    }
+
+    /// <summary>Unit disc: radius 1 in XZ, height 1 centred on the origin, axis Y.</summary>
+    private static Mesh BuildDiscMesh(int sides)
+    {
+        var verts = new Vector3[sides * 2];
+        var tris = new List<int>();
+        for (int i = 0; i < sides; i++)
+        {
+            float a = i * 2f * Mathf.PI / sides;
+            float x = Mathf.Cos(a), z = Mathf.Sin(a);
+            verts[i] = new Vector3(x, 0.5f, z);
+            verts[i + sides] = new Vector3(x, -0.5f, z);
+        }
+        for (int i = 1; i < sides - 1; i++)
+        {
+            tris.Add(0); tris.Add(i + 1); tris.Add(i);
+            tris.Add(sides); tris.Add(sides + i); tris.Add(sides + i + 1);
+        }
+        for (int i = 0; i < sides; i++)
+        {
+            int j = (i + 1) % sides;
+            tris.Add(i); tris.Add(j); tris.Add(sides + i);
+            tris.Add(j); tris.Add(sides + j); tris.Add(sides + i);
+        }
+        var m = new Mesh { name = "PropellerDisc" };
+        m.vertices = verts;
+        m.SetTriangles(tris, 0);
+        m.RecalculateBounds();
+        return m;
     }
 
     /// <summary>Above this many vertices the convex hull is cooked from support points (see AddCustomFrameCollider).</summary>
@@ -1834,6 +1973,9 @@ public class Flight : DroneModule
         this.takeoffSpeed = Mathf.Min(FlightConfig.Px4("MPC_TKO_SPEED"), this.zVelMaxUp);
         this.landSpeed = Mathf.Min(FlightConfig.Px4("MPC_LAND_SPEED"), this.zVelMaxDown);
         this.takeoffRampTime = FlightConfig.Px4("MPC_TKO_RAMP_T");
+        this.keyboardLaunchAltitude = FlightConfig.Sim("keyboardLaunchHeight");
+        this.keyboardTakeoffSpeed = FlightConfig.Sim("keyboardTakeoffSpeed");
+        this.keyboardTakeoffRampTime = FlightConfig.Sim("keyboardTakeoffRampTime");
         ResetPositionController();
 
         this.angularDragCoeff = FlightConfig.Sim("angularDragCoeff");
