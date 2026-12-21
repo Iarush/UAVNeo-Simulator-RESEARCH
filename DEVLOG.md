@@ -8,6 +8,35 @@ in CLAUDE.md and have not been checked file by file.
 
 ---
 
+## 2026-12-21 — Lab regression follow-ups
+
+Details in `docs/lab-regression-2026-12-18.md` (follow-up sections).
+
+- **w4m3 fix (lab side):** `_SIM_TILT_LIMIT` 0.5 → 0.75 in `uav-neo-summer-course-labs` `labs/neo_lab.py` (PR #2, merged). Orbit max radius error 1.59–1.62 → 0.51–0.59 m (pre-physics 0.50); the other labs are unchanged.
+- **WSL → sim:** blocked on this machine because the installer's firewall rule was never added; the original installer and the fork behave the same. The installer's command picks the hidden `vSwitch (WSL (Hyper-V firewall))` adapter and fails; the rule was added on `vEthernet (WSL (Hyper-V firewall))`, and a lab then ran from the student WSL venv against v1.0.1, and connected to the HEAD player.
+- **`physics_get_position` (header 39):** ported from upstream PR #10 on `feature/physics-get-position`; not compiled yet (no Unity licence on this machine).
+- **Still open:** launch options from upstream v1.0.1 (`LaunchOptions.cs`) are missing from the fork; gate labs and custom frames not run.
+
+## 2026-12-18 — Lab regression run (real-flight-physics)
+
+Full report: `docs/lab-regression-2026-12-18.md`. No code changed.
+
+- **What was run:** every flight lab's `main_solution.py`, unmodified, against two sims:
+  - before: the pre-physics upstream v1.0.1 player, 34 runs;
+  - after: the HEAD `fab1a6b` player (`origin/windows` `46a0d6a`), 22 runs plus 1 with screenshots.
+
+  Default drone only. Python 3.9 with the drone-venv packages, over 127.0.0.1, because WSL→Windows UDP is dropped by the firewall.
+- **Results:**
+  - No lab that passed before fails outright now.
+  - Takeoff finished in 24/24 HEAD runs (3.8–4.0 s), against 7/34 before (stuck at 1.6 m in the throttle deadband).
+  - **w4m3 Trajectory is worse:** it completes, but the orbit radius error is 1.6 m on a 2 m circle (0.50 m before). Likely cause: phase 2 removed the cross-brake drag, and the lab caps tilt at 8.75°, which gives at most about 1.5 m/s² where the orbit needs 2.2.
+  - w3m2 fails in both builds, the same way (P-hold stuck 0.25 m above target by the 0.05 throttle deadband).
+  - Gate labs need manual placement and were not judged.
+- **`send_pcmd`:** pitch/roll meaning unchanged; lab commands are bit-identical below the 15° clamp. Yaw is 1 rad/s per unit (was 200°/s), as decided. Throttle is unchanged. Lab code is unchanged.
+- **Found, not fixed:**
+  - HEAD lacks Python header 39 `physics_get_position` (upstream has it), so `NEO_RECORD` and `labs/flights` `goto_position` crash.
+  - `PythonInterface.SendFragmented` throws a `NullReferenceException` when the Python client disappears mid-send.
+
 ## 2026-12-17 — Two failing tests fixed; owner hand checks
 
 - Owner reports: keyboard takeoff and propeller hitboxes work well when flown by hand, and the built player passed the no-Python test.
