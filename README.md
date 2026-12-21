@@ -30,6 +30,8 @@ See [CHANGELOG.md](./CHANGELOG.md) for a full version history. Highlights:
 
 Changes made by this research project, newest first.
 
+- **v1.1.0** (2026-12-21) - Python programs can read the drone's true position (`physics_get_position`), which flight recording and the go-to-position labs need. The version on the main menu now comes from the project settings, so it always matches the build.
+
 - **2026-12-14** - The Settings pane has three flight-tuning sliders for keyboard and controller flight: max tilt, acceleration and rotational inertia. Students can adjust how the drone turns and stops until it feels like their real drone. Python programs, labs and the autograder always fly the default PX4 values.
 
 - **2026-11-09** - A Windows build of this version is published on the `windows` branch. It includes its own Python for custom frames, so there is nothing to install, and it is what the student installer downloads. Mac and Linux builds are not made.
