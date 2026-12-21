@@ -10,6 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **Windows build on the `windows` branch.** Built from `feature/real-flight-physics`. It includes the bundled Python 3.13 mass service under `StreamingAssets/MassService`, so custom frames need no install. This is what the student installer downloads. Mac and Linux builds are not made.
 
+## [1.1.0] - 2026-12-21
+
+### Added
+- **`physics_get_position` (Python header 39).** Returns the drone's true world position as 3 floats: x (east), y (up), z (north), in metres. The lab library already sent this request, so `NEO_RECORD` telemetry and the `labs/flights` `goto_position` crashed without it. Ported from upstream MITUavNeo/UAVNeo-Simulator PR #10.
+
+### Changed
+- **The main menu shows the real version.** The label is set at start from `bundleVersion` in the project settings, instead of fixed text. The version is 1.1.0, not 1.0.1, because upstream's 1.0.1 has different content.
+
 ## [1.0.0] - 2026-06-27
 
 First standalone release of the UAV/drone simulator. Replaces the inherited

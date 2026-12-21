@@ -8,6 +8,13 @@ in CLAUDE.md and have not been checked file by file.
 
 ---
 
+## 2026-12-21 — Version 1.1.0: get_position and the menu version label
+
+- **`physics_get_position` (header 39):** the port from upstream PR #10 was reviewed against upstream: enum value 39, reply 12 bytes, little-endian float32 x (east), y (up), z (north), metres. Protocol version stays 1.
+- **Version:** `bundleVersion` 1.0.0 -> 1.1.0 (upstream uses 1.0.1 for different content). It is the only source: `MainMenu.versionText`, wired to the existing `Version` label in `Main.unity`, is set to `Release v{Application.version}` in `Start`. The static text in `Main.unity` and `Drone Builder.unity` also says v1.1.0; `Drone Builder.unity` is not in the build settings, so only its text changed.
+- **Tests:** new `PythonGetPositionTests.cs` (header number; a loopback UDP client gets the drone's `transform.position`) and `MenuVersionTests.cs`.
+- **Not run:** Unity still has no licence on this machine, so no PlayMode test ran and no scene was loaded. The game and test scripts compile without errors with the Editor's own C# compiler and Unity's saved compiler settings.
+
 ## 2026-12-21 — Lab regression follow-ups
 
 Details in `docs/lab-regression-2026-12-18.md` (follow-up sections).
