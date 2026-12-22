@@ -125,7 +125,7 @@ File:line refs are at HEAD `fab1a6b`.
 
 Reported, not fixed:
 
-1. **No `physics_get_position` (Python header 39) on HEAD.** *(2026-12-21: fixed in v1.1.0, PR #2; PlayMode tests pass.)*
+1. **No `physics_get_position` (Python header 39) on HEAD.** *(2026-12-21: fixed in v1.1.0, PR #2; PlayMode tests and the real lab library pass.)*
    - The lab library defines it (`library/simulation/drone_core_sim.py:118`), and upstream v1.0.1 implements it (`2f994ee` `PythonInterface.cs:177`, `:474`). HEAD's `Header` enum ends at `flight_land` (`PythonInterface.cs:181`).
    - Calling it on HEAD logs `The function 39 is not supported by UAVSim` and the lab dies with `struct.error: unpack requires a buffer of 12 bytes`.
    - This breaks `NEO_RECORD` telemetry (`neo_lab.world_position`, `neo_lab.py:123-130`) and `labs/flights/*` (`flight.goto_position`). Those are not among the 11 labs here, but students may use them.
