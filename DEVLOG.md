@@ -13,7 +13,7 @@ in CLAUDE.md and have not been checked file by file.
 - **`physics_get_position` (header 39):** the port from upstream PR #10 was reviewed against upstream: enum value 39, reply 12 bytes, little-endian float32 x (east), y (up), z (north), metres. Protocol version stays 1.
 - **Version:** `bundleVersion` 1.0.0 -> 1.1.0 (upstream uses 1.0.1 for different content). It is the only source: `MainMenu.versionText`, wired to the existing `Version` label in `Main.unity`, is set to `Release v{Application.version}` in `Start`. The static text in `Main.unity` and `Drone Builder.unity` also says v1.1.0; `Drone Builder.unity` is not in the build settings, so only its text changed.
 - **Tests:** new `PythonGetPositionTests.cs` (header number; a loopback UDP client gets the drone's `transform.position`) and `MenuVersionTests.cs`.
-- **Not run:** Unity still has no licence on this machine, so no PlayMode test ran and no scene was loaded. The game and test scripts compile without errors with the Editor's own C# compiler and Unity's saved compiler settings.
+- **Run:** 7 of 7 PlayMode tests passed (`-testFilter "GetPosition|MenuVersionTests|FlightConfigTests"`, Unity CLI, with Unity Hub open and signed in). Not run: the rest of the PlayMode suite, a player build, and a call from the Python lab library itself.
 
 ## 2026-12-21 — Lab regression follow-ups
 
@@ -21,7 +21,7 @@ Details in `docs/lab-regression-2026-12-18.md` (follow-up sections).
 
 - **w4m3 fix (lab side):** `_SIM_TILT_LIMIT` 0.5 → 0.75 in `uav-neo-summer-course-labs` `labs/neo_lab.py` (PR #2, merged). Orbit max radius error 1.59–1.62 → 0.51–0.59 m (pre-physics 0.50); the other labs are unchanged.
 - **WSL → sim:** blocked on this machine because the installer's firewall rule was never added; the original installer and the fork behave the same. The installer's command picks the hidden `vSwitch (WSL (Hyper-V firewall))` adapter and fails; the rule was added on `vEthernet (WSL (Hyper-V firewall))`, and a lab then ran from the student WSL venv against v1.0.1, and connected to the HEAD player.
-- **`physics_get_position` (header 39):** ported from upstream PR #10 on `feature/physics-get-position`; not compiled yet (no Unity licence on this machine).
+- **`physics_get_position` (header 39):** ported from upstream PR #10 on `feature/physics-get-position`; tested in Unity for v1.1.0, see the entry above.
 - **Still open:** launch options from upstream v1.0.1 (`LaunchOptions.cs`) are missing from the fork; gate labs and custom frames not run.
 
 ## 2026-12-18 — Lab regression run (real-flight-physics)
