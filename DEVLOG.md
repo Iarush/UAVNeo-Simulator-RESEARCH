@@ -13,7 +13,8 @@ in CLAUDE.md and have not been checked file by file.
 - **`physics_get_position` (header 39):** the port from upstream PR #10 was reviewed against upstream: enum value 39, reply 12 bytes, little-endian float32 x (east), y (up), z (north), metres. Protocol version stays 1.
 - **Version:** `bundleVersion` 1.0.0 -> 1.1.0 (upstream uses 1.0.1 for different content). It is the only source: `MainMenu.versionText`, wired to the existing `Version` label in `Main.unity`, is set to `Release v{Application.version}` in `Start`. The static text in `Main.unity` and `Drone Builder.unity` also says v1.1.0; `Drone Builder.unity` is not in the build settings, so only its text changed.
 - **Tests:** new `PythonGetPositionTests.cs` (header number; a loopback UDP client gets the drone's `transform.position`) and `MenuVersionTests.cs`.
-- **Run:** 7 of 7 PlayMode tests passed (`-testFilter "GetPosition|MenuVersionTests|FlightConfigTests"`, Unity CLI, with Unity Hub open and signed in). Not run: the rest of the PlayMode suite, a player build, and a call from the Python lab library itself.
+- **Run:** 7 of 7 PlayMode tests passed (`-testFilter "GetPosition|MenuVersionTests|FlightConfigTests"`, Unity CLI, with Unity Hub open and signed in). Not run: the rest of the PlayMode suite and a player build.
+- **Real Python library:** `uav-neo-library` `6391caa` (Windows Python 3.9, loopback) against the sim in Play mode, through a temporary test that is not in the repo. 360 of 360 `get_position()` samples equalled the drone's position in Unity exactly. The unmodified labs `flights/waypoint_flight` (`goto_position`) and week 4 module 1 completed with `NEO_RECORD` on; both used to crash. `goto_position` settled 0.27-0.38 m from its target, inside the lab's 0.5 m tolerance.
 
 ## 2026-12-21 — Lab regression follow-ups
 
