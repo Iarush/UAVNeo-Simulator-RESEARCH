@@ -41,7 +41,7 @@ Detailed notes in `.claude/rules/` load when you open a matching file. Read the 
 | PlayMode tests | `Tests/PlayMode/` | `.claude/rules/playmode-tests.md` |
 | Python lab interface | `Scripts/NonMonoBehavior/PythonInterface.cs` | `README.md`, "Python Interface" |
 
-History, measurements and the reasons for past decisions are in `DEVLOG.md`. Specs are in `.plans/`; audits and the lab regression report are in `docs/`. Those files describe the project as it was on their date, so check the code before relying on them.
+History, measurements and the reasons for past decisions are in `DEVLOG.md`. Specs are in `.plans/`; audits and the lab regression reports are in `docs/`. Those files describe the project as it was on their date, so check the code before relying on them.
 
 ## Running tests
 
@@ -65,7 +65,7 @@ After changing the drone prefab, flight code or the import, the drone also needs
 
 ## Open items
 
-- **Labs:** the regression run is in `docs/lab-regression-2026-12-18.md`. Gate labs and custom frames have not been run.
+- **Labs:** the regression runs are in `docs/lab-regression-2026-12-18.md` (default drone) and `docs/lab-regression-custom-frames-2026-12-25.md` (gate labs and custom frames). Still open: w3m3 step 3 never locks onto the gate on the asymmetric frame (cause unknown), and gate tag decoding is unreliable.
 - **Windows Firewall and SmartScreen** behaviour with the bundled `python.exe` is not verified.
 - **Preset STL paths are absolute**, so moving the `.stl` breaks the preset. Storing a copy beside the preset file is undecided.
 - **Optional:** a "custom drone armed" indicator with a Clear button on the main menu.
