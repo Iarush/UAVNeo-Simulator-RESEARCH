@@ -8,6 +8,18 @@ in CLAUDE.md and have not been checked file by file.
 
 ---
 
+## 2026-12-25 — Launch options from upstream v1.0.1
+
+- **Ported** from MITUavNeo/UAVNeo-Simulator `2f994ee`: `LaunchOptions.cs`, `RunDiagnostics.cs` and their wiring in `MainMenu`, `LevelManager` and `SavedDataManager`. Options: `-uavsim-level`, `-uavsim-mode`, `-uavsim-autostart`, `-uavsim-timescale`, `-uavsim-data-dir`, `-uavsim-diagnostics`, `-uavsim-screenshot-interval`. Documented in `README.md`, "Launch Options".
+- **Not brought over:** upstream's flight code, version number, Mini Grand Prix, finish-line rule, and the `OnDestroy` that releases the UDP ports.
+- **Differences from upstream:**
+  - Autostart waits one frame after a program connects. The async thread reports the connection before it sends the connect reply, and the Python library closes if `unity_start` arrives first.
+  - `-uavsim-level` applies the saved tuning sliders, as Begin does. A mode the level doesn't have logs an error and stays on the menu; upstream would load scene 0 or an unraceable level.
+  - An unknown `-uavsim-mode` logs an error.
+- **No options:** nothing changes. The scene choice in `MainMenu.BeginSimulation` moved into `GetBuildIndex`, which `LoadLevel` shares, with the same rules. `Flight.cs`, `PythonInterface.cs` and the protocol are untouched.
+- **Tests:** new `LaunchOptionsTests.cs`, 10 of 10 pass: parsing, unique level ids, no options stays on the menu, a level loads once and then shows in the menu, autograder mode, two bad requests, autostart on and off with a loopback client (the connect reply must come first), and data folder + diagnostics + time scale. 5 of 5 related tests pass (the other Python tests, the menu version label, and Build Drone then Begin).
+- **Not tested:** the built player with a real command line (the tests fill in the parsed options), the real Python library, screenshots, race mode (no level is raceable now), and the rest of the PlayMode suite.
+
 ## 2026-12-25 — v1.1.0 release check: full test suite, Windows build, takeoff in the built app
 
 - **Tests:** all 92 PlayMode tests passed on `e0eb96d` with no reruns (22 before that commit on the same code, 70 after it), including `Baseline` and `Sweep`.

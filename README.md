@@ -13,6 +13,7 @@ UAVSim is a Unity-based simulator for an educational quadrotor drone. It pairs w
 - [Getting Started](#getting-started)
     - [Manual Flight Controls](#manual-flight-controls)
     - [Flight Tuning Sliders](#flight-tuning-sliders)
+    - [Launch Options](#launch-options)
     - [Visual Check: Drone and Propellers](#visual-check-drone-and-propellers)
 - [Research Additions: Custom Frames and Real Flight Physics](#research-additions-custom-frames-and-real-flight-physics)
 - [Repository Contents](#repository-contents)
@@ -127,6 +128,30 @@ The bar is shown while the drone is on the ground and hides once the drone launc
 - At inertia 0.5× the drone can overshoot the tilt limit (up to about 24° measured with a 15° limit), because PX4's stock rate gains are tuned for the real inertia. At 2× it can overshoot by about 2°.
 - **Python programs (`send_pcmd`), labs, the autograder and races always fly the defaults**, whatever you saved. In Exploration mode, switching between keyboard and Python (START / BACK) switches between your sliders and the defaults.
 - There is no drag slider. Drag stays at its physical value: in position mode PX4 compensates drag, so a drag slider did not change how far the drone coasts.
+
+### Launch Options
+
+`UAVSim.exe` accepts these command-line options, for automated runs. Without them it opens at the main menu as usual.
+
+| Option | Effect |
+|---|---|
+| `-uavsim-level <slug>` | Goes straight to a level, once. Leaving the level returns to the main menu. |
+| `-uavsim-mode <mode>` | Mode for that level: `exploration` (default), `autograder` or `race`. |
+| `-uavsim-autostart` | Starts the Python program as soon as one connects, without pressing START (Enter). It works for any level, including one chosen in the menu. |
+| `-uavsim-timescale <n>` | Time scale, 1 by default. The physics step grows with it, so values above 1 fly less accurately. |
+| `-uavsim-data-dir <folder>` | Keeps `GameData.dat` (best times) in this folder. Settings and drone presets stay in their usual place. |
+| `-uavsim-diagnostics <file.csv>` | Writes the drone's position, yaw, key point, armed state and mode every frame. An existing file is added to. |
+| `-uavsim-screenshot-interval <s>` | With `-uavsim-diagnostics`, saves a screenshot next to the CSV every `s` seconds. |
+
+The slug is the level's menu name in lower case, with every run of spaces and punctuation as one dash:
+
+`drone-world`, `flight-demo`, `color-camera-sandbox`, `depth-camera-sandbox`, `ar-marker-sandbox`, `long-hallway-sandbox`, `optical-flow-sandbox`, `lab-a-drone-control`, `lab-b-vent-challenge`, `lab-c-line-follower`, `lab-d-gate-navigation`, `lab-e-gates-and-lines`
+
+```
+UAVSim.exe -uavsim-level lab-c-line-follower -uavsim-autostart
+```
+
+An unknown level, or a mode the level doesn't have, logs an error and stays on the main menu.
 
 ### Visual Check: Drone and Propellers
 

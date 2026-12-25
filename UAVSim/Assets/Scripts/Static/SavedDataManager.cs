@@ -10,10 +10,33 @@ public static class SavedDataManager
 {
     #region Constants
     /// <summary>
+    /// The name of the file containing the saved game data.
+    /// </summary>
+    private const string saveFileName = "/GameData.dat";
+    #endregion
+
+    /// <summary>
+    /// A folder to keep saved data in instead of Application.persistentDataPath. Defaults to the
+    /// -uavsim-data-dir launch option; tests set it so they never touch the user's saves.
+    /// </summary>
+    public static string DataDirectoryOverride = LaunchOptions.Current.DataDirectory;
+
+    /// <summary>
     /// The path of the file containing the saved game data.
     /// </summary>
-    private static readonly string saveFilePath = Application.persistentDataPath + "/GameData.dat";
-    #endregion
+    private static string saveFilePath
+    {
+        get
+        {
+            if (string.IsNullOrEmpty(SavedDataManager.DataDirectoryOverride))
+            {
+                return Application.persistentDataPath + SavedDataManager.saveFileName;
+            }
+
+            Directory.CreateDirectory(SavedDataManager.DataDirectoryOverride);
+            return SavedDataManager.DataDirectoryOverride + SavedDataManager.saveFileName;
+        }
+    }
 
     /// <summary>
     /// The current game data loaded in memory.

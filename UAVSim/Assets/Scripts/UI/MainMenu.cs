@@ -85,20 +85,7 @@ public class MainMenu : MonoBehaviour
         LevelManager.LevelManagerMode = (LevelManagerMode)this.dropdowns[(int)Dropdowns.Mode].value;
 
         LevelManager.LevelInfo = this.SelectedLevel;
-        int buildIndex = -1; // set the build index to a default null value
-
-        // If random maps is selected as a level option (HasRandomMaps), then set the build index to one of the maps specified in RandomSceneBuildIndices
-        // If random maps is not selected, OR if the current level manager mode is Exploration, use the default build index option
-        if (!this.SelectedLevel.HasRandomMaps || LevelManager.LevelManagerMode == LevelManagerMode.Exploration)
-        {
-            buildIndex = LevelManager.LevelManagerMode == LevelManagerMode.Autograder ? this.SelectedLevel.AutograderBuildIndex : this.SelectedLevel.BuildIndex;
-        }
-        else
-        {
-            int[] candidates = this.SelectedLevel.RandomSceneBuildIndices;
-            int rand = UnityEngine.Random.Range(0, candidates.Length);
-            buildIndex = candidates[rand]; // choose a random level to run for autograder or race mode
-        }
+        int buildIndex = MainMenu.GetBuildIndex(this.SelectedLevel, LevelManager.LevelManagerMode);
 
         // If this is the first time the user has selected an autograder without setting their username, show dialog reminding them to set their username
         if (LevelManager.LevelManagerMode == LevelManagerMode.Autograder &&
@@ -114,6 +101,34 @@ public class MainMenu : MonoBehaviour
         {
             SceneManager.LoadScene(buildIndex, LoadSceneMode.Single);
         }
+    }
+
+    /// <summary>
+    /// Loads a level directly with one drone, as BeginSimulation does for the menu's selection but without the
+    /// username reminder. Used by the -uavsim-level launch option.
+    /// </summary>
+    /// <param name="level">The level to load.</param>
+    /// <param name="mode">The mode in which to load it.</param>
+    /// <returns>False, with an error logged, if the level does not support the mode.</returns>
+    public static bool LoadLevel(LevelInfo level, LevelManagerMode mode)
+    {
+        if ((mode == LevelManagerMode.Autograder && level.AutograderLevels == null) || (mode == LevelManagerMode.Race && !level.IsRaceable))
+        {
+            Debug.LogError($"The level [{level.DisplayName}] does not support {mode} mode.");
+            return false;
+        }
+
+        Settings.ApplyFlightTuning();
+
+        // Remember the level, so that returning to the main menu shows it selected
+        MainMenu.prevCollectionIndex = System.Array.FindIndex(LevelCollection.LevelCollections, x => System.Array.IndexOf(x.Levels, level) >= 0);
+        MainMenu.prevLevelIndex = System.Array.IndexOf(LevelCollection.LevelCollections[MainMenu.prevCollectionIndex].Levels, level);
+
+        LevelManager.NumPlayers = 1;
+        LevelManager.LevelManagerMode = mode;
+        LevelManager.LevelInfo = level;
+        SceneManager.LoadScene(MainMenu.GetBuildIndex(level, mode), LoadSceneMode.Single);
+        return true;
     }
 
     /// <summary>
@@ -398,6 +413,25 @@ public class MainMenu : MonoBehaviour
 
         // Begin with the previous level selection
         this.HandleLevelCollectionDropdownChange(MainMenu.prevLevelIndex, LevelManager.LevelManagerMode, LevelManager.NumPlayers);
+
+        // An automated run (-uavsim-level) goes straight to its level, once per process
+        if (LaunchOptions.TryTakeLevelRequest(out LevelInfo requested))
+        {
+            MainMenu.LoadLevel(requested, LaunchOptions.Current.Mode);
+        }
+    }
+
+    /// <summary>
+    /// The build index of the scene to load for a level in a mode.
+    /// </summary>
+    private static int GetBuildIndex(LevelInfo level, LevelManagerMode mode)
+    {
+        // If the level has random maps, choose one of them for autograder or race mode. Otherwise, or in Exploration, use the default scene
+        if (level.HasRandomMaps && mode != LevelManagerMode.Exploration)
+        {
+            return level.RandomSceneBuildIndices[UnityEngine.Random.Range(0, level.RandomSceneBuildIndices.Length)];
+        }
+        return mode == LevelManagerMode.Autograder ? level.AutograderBuildIndex : level.BuildIndex;
     }
 
     private void Update()
