@@ -70,28 +70,31 @@ Changes made by this research project, newest first.
 
 UAVSim is built with Unity and C#. Before you begin, you will need to download Unity [here](https://unity3d.com/get-unity/download). Select the option that says "Download Unity Hub".
 
-Open Unity Hub and install Unity `6000.4.5f1` from the "Installs" page. In the "Projects" page, click the "Add" button and select the root of this repository. This will import the UAVSim project into Unity.
+Open Unity Hub and install Unity `6000.4.5f1` from the "Installs" page. In the "Projects" page, click the "Add" button and select the `UAVSim` folder of this repository. This will import the UAVSim project into Unity.
 
 If you installed [Microsoft Visual Studio](https://visualstudio.microsoft.com/) with Unity, you can open the generated solution file to edit the C# scripts directly.
 
 Inside the Unity Editor, you can build UAVSim from `File -> Build Settings`.
 
-To control the simulated drone, install [`uav-neo-library`](https://github.com/MITUavNeo/uav-neo-library) on the Python side. A minimal student program looks like:
+To control the simulated drone, get [`uav-neo-library`](https://github.com/MITUavNeo/uav-neo-library) on the Python side and put its `library/` folder on the Python path. A minimal student program looks like:
 
 ```python
-from uav_neo_library import Drone
+import drone_core
 
-drone = Drone()
+drone = drone_core.create_drone()
 
 def start():
-    drone.drive.set_speed_angle(0, 0)
+    drone.flight.takeoff()
 
 def update():
     # ... read sensors, command the drone
     pass
 
-drone.go(start, update)
+drone.set_start_update(start, update)
+drone.go()
 ```
+
+Run it with the `-s` flag, which selects the simulator instead of the real drone: `python my_program.py -s`. With the student installer, `drone sim my_program.py` does the same. Once the sim shows the connection, press `Enter` in the sim to start the program.
 
 ### Manual Flight Controls
 
@@ -143,7 +146,7 @@ Run this check after changing the drone prefab, the flight code, or the custom-f
 
 **2. Imported model**
 
-1. Open the import panel and wait for **Mass service: ready** under the status text. The panel starts the bundled service itself (run `tools/build-mass-service.ps1` once first so the bundle exists). If it shows **Mass service: failed**, the reason is shown there and in the Console, and the service log is `mass-service.log` in `Application.persistentDataPath`.
+1. Open the import panel and wait for **Mass service: ready** under the status text. The panel starts the bundled service itself (when running from the Editor, build the bundle once first; see [Custom Drone Frame Import](#custom-drone-frame-import)). If it shows **Mass service: failed**, the reason is shown there and in the Console, and the service log is `mass-service.log` in `Application.persistentDataPath`.
 2. On the same panel, load an `.stl`, enter the density, and fill the node rows in the scrolling table below them. Or pick a saved setup from **Preset Drone config** at the top, which fills all three; to save the current setup, type a name next to it and press **Save Preset**. Press **Build Drone**, then **Back**, then **Begin** on the main menu.
 3. Check that **your frame is shown and the stock body is hidden**. If you see both overlapping, or only the stock drone, check the Console (see below).
 4. Use the zoom bar to fit the whole frame on screen. Nothing should be clipped or too small to inspect.
@@ -181,7 +184,13 @@ The mass numbers come from a small Python service:
 
 - Unity sends the STL path, density and nodes to `127.0.0.1:5070` over UDP.
 - The service uses the [`masscompose`](https://pypi.org/project/masscompose/) package. Its two scripts, `udp_listener.py` and `mass_composer.py`, are in `UAVSim/Assets/MassService~/mass-properties/`.
-- Unity starts the service itself when the import panel opens. It uses a bundled Python 3.13 (build it once with `tools/build-mass-service.ps1`; the pinned packages are in `tools/mass-service-requirements.txt`). Unity stops the service when it quits.
+- Unity starts the service itself when the import panel opens. It uses a bundled Python 3.13 (the pinned packages are in `tools/mass-service-requirements.txt`). Unity stops the service when it quits.
+- A Windows build already contains the bundle. To run from the Editor, build it once. Pass `-BuildPython` with any `python.exe` that has pip, because the script's default path is specific to one machine. Add `-Clean` to rebuild an existing bundle.
+
+  ```
+  powershell -ExecutionPolicy Bypass -File tools\build-mass-service.ps1 -BuildPython <path to python.exe>
+  ```
+
 - The service returns the centre of mass, the principal moments of inertia, an inertia rotation and an arm length.
 
 Unity then swaps the default drone body for the STL mesh. It sets the `Rigidbody` centre of mass, inertia tensor and inertia rotation from the reply. It moves the propellers to the motor positions. `CustomFrameLoader.cs` does this work.
@@ -235,41 +244,49 @@ Other open items:
 
 ## Repository Contents
 
-You will find the following directories inside of `Assets/`:
+You will find the following directories inside of `UAVSim/Assets/`:
 
 - **2D**: Images, including AR-tag patterns, tape patterns, HUD content, and UI textures.
-- **Editor**: Editor-only scripts and tooling (`BuildAltitudeGates`, `BuildF1Track`, `GRGAutograderSetup`).
 - **Fonts**: Non-standard fonts used in the HUD and menus.
+- **MassService~**: The Python mass service for custom frames. The `~` keeps Unity from importing it.
 - **Materials**: Render and physics materials.
 - **Models**: 3D models, including the drone body, gates, and lab props.
+- **Plugins**: Third-party code (`SimpleFileBrowser`, the file picker).
 - **Prefabs**: Pre-made GameObjects organized into:
-  - `Drone/` — the `DronePlayer` prefab.
-  - `Shared/` — `LevelManager`, `LevelManagerAutograder`, `ResetBox`, `Sun`, `Terrain`.
+  - `DronePlayer.prefab` — the drone, at the top level.
+  - `Shared/` — `Arena`, `LevelManager`, `LevelManagerAutograder`, `ResetBox`, `Sun`, `Terrain`.
   - `Legacy/` — staging folder for legacy racecar prefabs (held back pending deletion).
-  - `KeyPoints/`, `Obstacles/`, `UI/` — supporting prefabs.
+  - `KeyPoints/`, `Obstacles/`, `TrackPieces/`, `UI/` — supporting prefabs.
 - **Resources**: Runtime-loadable assets.
 - **Scenes**: The "levels" of the simulation. `Main.unity` provides the main menu;
-  `FlightDemo.unity` and `Demo.unity` are sandbox-style scenes; the
-  `UAV_Neo_Labs/` subdirectory contains the lab modules and their autograder
-  variants.
+  `Demo.unity` and the scenes in `Sandbox_Worlds/` (including `DroneWorld.unity`)
+  are sandbox-style scenes; `UAVNeo_Labs/` contains the labs and their autograder
+  variants; `Final_Challenge/` contains the Grand Prix; `_Templates/` holds the
+  arena template.
 - **Scripts**: The C# scripts that control the simulator.
+- **StreamingAssets**: Files read at runtime: the PX4 parameters and sim-only flight values in `Flight/`.
 - **Terrain**: Terrain assets.
-- **Textures**: Render textures (color camera, depth camera, downward-facing camera).
+- **Tests**: PlayMode tests.
+- **TextMesh Pro**: Unity's text package assets.
+- **Textures**: Render textures (`ColorImage`, `DepthImage`) and the optical-flow floor image.
 
-Inside of the `Assets/Scripts` directory, you will find the following organization:
+Inside of the `UAVSim/Assets/Scripts` directory, you will find the following organization:
 
 - **(root level)**: Cross-cutting scripts (`CenterOfMass`, `PerformanceOptimizer`, `ReloadBuffer`).
+- **Debug**: The on-screen FPS readout and a drone debug logger.
+- **Editor**: Editor-only build step that copies the mass service into a Windows build.
 - **LevelManagement**: Scripts that control objects in a level (finish lines, key points, autograder triggers).
 - **Drone**: Modules that control the drone and all of its hardware.
 - **NonMonoBehavior**: Plain C# helpers including `PythonInterface`, the UDP bridge to Python.
+- **Static**: Static classes for settings, saved data, constants and utilities.
 - **UI**: Scripts controlling the 2D user interface, including the HUD and menus.
 
 ### Drone Modules
 
-The [`Drone`](./Assets/Scripts/Drone/Drone.cs) class controls the drone and roughly mirrors the structure of the [`uav-neo-library`](https://github.com/MITUavNeo/uav-neo-library) library used by the real drone. The following sub-modules each handle a particular aspect of the drone's hardware:
+The [`Drone`](./UAVSim/Assets/Scripts/Drone/Drone.cs) class controls the drone and roughly mirrors the structure of the [`uav-neo-library`](https://github.com/MITUavNeo/uav-neo-library) library used by the real drone. The following sub-modules each handle a particular aspect of the drone's hardware:
 
 - **`CameraModule`**: Models the color and depth imaging capabilities of the drone's forward-facing camera, plus the downward-facing nadir camera used for line-following and AR-tag tasks. The `DronePlayer` prefab includes a color camera that renders to a dedicated render texture; `CameraModule` pulls this texture from the GPU when requested. The depth image is created by performing a ray cast at "each pixel", at a lower resolution to preserve performance. Both operations are expensive, so color and depth images are cached per frame.
-- **`Controller`**: Handles input from the keyboard and Xbox controller. Xbox controllers are mapped differently per operating system, so this module includes a compilation constant which must be set based on the operating system. Arming is bound to `Controller.Button.A` (the `1` key on keyboard).
+- **`Controller`**: Handles input from the keyboard and Xbox controller. Xbox controllers are mapped differently per operating system, so this module includes a compilation constant which must be set based on the operating system. Launching and landing by hand is on the `L` key, which `Drone` reads directly.
 - **`Flight`**: Handles the drone's motion model — thrust, attitude, and translational/yaw rate commands. Replaces the racecar's `Drive` module.
 - **`PhysicsModule`**: Models the drone's IMU. Angular velocity is taken directly from the rigidbody. Linear acceleration is calculated as change in linear velocity, taken from the rigidbody.
 - **`CrashSystem`**: Detects collisions and arms/disarms the drone in response, with optional reset behavior tied to `LevelManager`.
@@ -285,7 +302,7 @@ _The `CameraModule` and `PhysicsModule` are named as such to avoid conflicting w
 
 ## Python Interface
 
-UAVSim communicates with a user's Python program using a custom protocol sent over a UDP connection. This is all handled in the [`PythonInterface`](./Assets/Scripts/NonMonoBehavior/PythonInterface.cs) class. On the Python end, this communication is handled by `drone_core_sim.py` in the `uav-neo-library` library.
+UAVSim communicates with a user's Python program using a custom protocol sent over a UDP connection. This is all handled in the [`PythonInterface`](./UAVSim/Assets/Scripts/NonMonoBehavior/PythonInterface.cs) class. On the Python end, this communication is handled by `drone_core_sim.py` in the `uav-neo-library` library.
 
 `PythonInterface` has two `UdpClient`s operating on fixed ports:
 

@@ -17,9 +17,16 @@ in CLAUDE.md and have not been checked file by file.
   - Keyboard takeoff is 3 m; Python takeoff is 1 m.
   - The roll and pitch attitude gains are the real drone's 6.5, not PX4 stock.
   - The built-player notes include the owner's checks of 2026-12-15 and 2026-12-17. Firewall and SmartScreen stay open.
+- **README reference sections corrected:**
+  - The Python sample used the racecar API; it now uses `drone_core`, `drone.flight` and `set_start_update`. Checked against the student copy of the library.
+  - Repository Contents matches the folders in `UAVSim/Assets/`, and the two `./Assets/...` links point into `UAVSim/`.
+  - The Unity project to open is `UAVSim`, not the repository root.
+  - `build-mass-service.ps1` needs `-BuildPython`.
+  - Manual launch is the `L` key, not controller button A.
+- **`CHANGELOG.md`:** the Windows build entry now gives the date and commit of each build.
 - **Unchanged:** phases 4 and 5 still say "awaiting owner approval"; only the owner can change that.
 - **Committed with it:** the agent-instruction rewrite described in the 2026-12-21 entry.
-- **Not tested:** docs only. No code changed and Unity was not run.
+- **Not tested:** docs only. No code changed and Unity was not run. The Python sample was loaded against the library with `go()` stubbed out, not flown.
 
 ## 2026-12-25 — v1.1.0 release check: full test suite, Windows build, takeoff in the built app
 
