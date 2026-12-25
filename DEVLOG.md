@@ -74,7 +74,7 @@ Full report: `docs/release-check-v1.1.0.md`. No code was changed.
   - `build-mass-service.ps1` needs `-BuildPython`.
   - Manual launch is the `L` key, not controller button A.
 - **`CHANGELOG.md`:** the Windows build entry now gives the date and commit of each build.
-- **Unchanged:** phases 4 and 5 still say "awaiting owner approval"; only the owner can change that.
+- **Unchanged:** phases 4 and 5 still say "awaiting owner approval"; only the owner can change that. (Approved later the same day; see the integration entry.)
 - **Committed with it:** the agent-instruction rewrite described in the 2026-12-21 entry.
 - **Not tested:** docs only. No code changed and Unity was not run. The Python sample was loaded against the library with `go()` stubbed out, not flown.
 
@@ -543,7 +543,7 @@ tests, started with a PID kept, and checked for at least 4500 MB free.
 
 ## 2026-10-20 — Real flight physics, phase 5 (frame-scaled drag, stability warnings)
 
-Spec: `.plans/real-flight-physics-spec.md` §4.2 item 6 and §4.7. Awaiting owner approval; not committed.
+Spec: `.plans/real-flight-physics-spec.md` §4.2 item 6 and §4.7. Approved 2026-12-25.
 
 - **Drag** (`Flight.ConfigureDrag`, `Flight.DragForce`): quadratic per body axis,
   `F = -½·ρ·Cd·A_axis·|v|·v`, ρ 1.225, `dragCd` 1.0, `A = projected bounds area × dragFillFactor` (0.5).
@@ -584,7 +584,7 @@ Spec: `.plans/real-flight-physics-spec.md` §4.2 item 6 and §4.7. Awaiting owne
 
 ## 2026-10-20 — Real flight physics, phase 4 (physics takeoff and landing, ground contact)
 
-Spec: `.plans/real-flight-physics-spec.md` §4.5, §4.2 item 7. Not committed; waiting for owner approval.
+Spec: `.plans/real-flight-physics-spec.md` §4.5, §4.2 item 7. Approved 2026-12-25.
 
 **Changed (`Flight.cs`):**
 - Takeoff: the kinematic launch (`KinematicLaunchStep`, `rBody.Move`, the velocity and rotation writes in
