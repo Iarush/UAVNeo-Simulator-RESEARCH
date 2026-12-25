@@ -66,8 +66,6 @@ After changing the drone prefab, flight code or the import, the drone also needs
 ## Open items
 
 - **Labs:** the regression run is in `docs/lab-regression-2026-12-18.md`. Gate labs and custom frames have not been run.
-- **Upstream v1.0.1 launch options** (`LaunchOptions.cs`) are missing from this fork.
-- **`PythonInterface.SendFragmented`** throws a `NullReferenceException` when the Python client disappears mid-send.
 - **Windows Firewall and SmartScreen** behaviour with the bundled `python.exe` is not verified.
 - **Preset STL paths are absolute**, so moving the `.stl` breaks the preset. Storing a copy beside the preset file is undecided.
 - **Optional:** a "custom drone armed" indicator with a Clear button on the main menu.
