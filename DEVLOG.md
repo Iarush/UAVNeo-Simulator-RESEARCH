@@ -8,6 +8,14 @@ in CLAUDE.md and have not been checked file by file.
 
 ---
 
+## 2026-12-25 — takeoff() in start() works in every autograder trial
+
+- **Bug** (release check v1.1.0, bug 1): from trial 2 on, `LevelManager.Start` ran the script's `start()` before the new drone's `Flight.Start`, which then reset `TargetAltitude` to the ground and cancelled the takeoff.
+- **Fix:** `LevelManager` holds the automatic start until its first `Update`. By then the drone has run its own `Start`. `Flight.cs` is unchanged. Trial 1 waits for the START button and never had the problem.
+- **Timing:** `start()` and the first `update()` still run in the same frame, and the trial clock still starts 0.0000 s after the level loads, with and without the fix. The only shift is that physics steps falling between `Start` and `Update` in that first frame now run before `start()` instead of after it. Scoring code is untouched.
+- **Test:** new `AutograderTakeoffTests.cs` plays Lab A with a loopback client that takes off in `start()`, and ends trial 1 through `AutograderManager.FinishLevel`. Trial 2 reached 0.032 m without the fix and 0.956 m with it (trial 1: 0.958 m both times). With the fix 5 of 5 tests in the batch pass: this one, the three other Python tests and the menu version label.
+- **Not tested:** trials 3 and up, Labs B to E, the real Python library, a trial ended by its time limit or its goal, the rest of the PlayMode suite, and a player build.
+
 ## 2026-12-25 — v1.1.0 release check: full test suite, Windows build, takeoff in the built app
 
 - **Tests:** all 92 PlayMode tests passed on `e0eb96d` with no reruns (22 before that commit on the same code, 70 after it), including `Baseline` and `Sweep`.
