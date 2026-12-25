@@ -8,6 +8,16 @@ in CLAUDE.md and have not been checked file by file.
 
 ---
 
+## 2026-12-25 — Released v1.1.0 player checked by hand-automation
+
+Full report: `docs/release-check-v1.1.0.md`. No code was changed.
+
+- **Build:** the player tested matches `origin/windows` `ee4e1f4` and the published v1.1.0 zip.
+- **Passed:** the import panel (two custom frames flown; a bad STL and an invalid layout refused with a reason), keyboard takeoff to 3 m, hold and landing, the README visual check, one lab from Windows Python and one from the WSL student venv.
+- **Failed:** the autograder. It loads, scores and ends properly, but from trial 2 on a `takeoff()` in `start()` leaves the drone on the pad. `start()` runs before `Flight.Start`, which then resets the target altitude. Not fixed.
+- **Also found, not fixed:** a killed Python program keeps the drone's slot and breaks the next connection; a Windows script started before a level is loaded crashes; two cosmetic faults on the import panel.
+- **Not judged:** races (no level in v1.1.0 offers Race mode), and the first-run firewall and SmartScreen prompts, which need a clean machine.
+
 ## 2026-12-25 — v1.1.0 release check: full test suite, Windows build, takeoff in the built app
 
 - **Tests:** all 92 PlayMode tests passed on `e0eb96d` with no reruns (22 before that commit on the same code, 70 after it), including `Baseline` and `Sweep`.
