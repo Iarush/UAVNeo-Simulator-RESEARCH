@@ -110,6 +110,7 @@ namespace UAVSim.Tests.PlayMode
         [UnityTest]
         public IEnumerator BuildDrone_WarnsForOutOfBandEstimate()
         {
+            yield return EnsureService(); // Build Drone asks the service for the mass properties
             yield return Fly(DefaultDrone(), arm: false);
             // Back to the menu: the panel lives in Main.
             UnityEngine.SceneManagement.SceneManager.LoadScene(0);
@@ -123,7 +124,8 @@ namespace UAVSim.Tests.PlayMode
             for (Transform t = panel.transform; t != null; t = t.parent) t.gameObject.SetActive(true);
             yield return null;
 
-            string Build(Frame frame)
+            // Build Drone computes on a background thread, so the status is read once the job is done.
+            IEnumerator Build(Frame frame, Action<string> status)
             {
                 Set(panel, "selectedPath", frame.stl);
                 object density = Get(panel, "densityInput");
@@ -144,12 +146,18 @@ namespace UAVSim.Tests.PlayMode
                 object[] args = { list, null };
                 Assert.IsTrue((bool)nodes.GetType().GetMethod("TryShowNodes").Invoke(nodes, args), $"TryShowNodes: {args[1]}");
                 Call(panel, "OnBuildDroneClicked");
-                return (string)Get(panel, "pageMessage");
+                float deadline = Time.realtimeSinceStartup + 30f;
+                while (Get(panel, "buildJob") != null && Time.realtimeSinceStartup < deadline)
+                    yield return null;
+                Assert.IsNull(Get(panel, "buildJob"), "Build Drone did not finish within 30 s");
+                status((string)Get(panel, "pageMessage"));
             }
 
-            string cube = Build(Cube(0f));
-            string shortArm = Build(ShortArm());
+            string cube = null, shortArm = null;
+            yield return Build(Cube(0f), s => cube = s);
+            yield return Build(ShortArm(), s => shortArm = s);
             Report($"Build Drone status: cube quad '{cube}'; short-arm frame '{shortArm}'");
+            Assert.IsFalse(cube.Contains("failed"), "cube quad build failed: " + cube);
             Assert.IsFalse(cube.Contains("unstable"), "cube quad estimate warned");
             Assert.IsTrue(shortArm.Contains("May be unstable"), "short-arm frame estimate did not warn");
             Assert.IsEmpty(errors, string.Join("\n", errors));

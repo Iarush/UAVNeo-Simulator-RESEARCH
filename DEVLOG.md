@@ -8,6 +8,11 @@ in CLAUDE.md and have not been checked file by file.
 
 ---
 
+## 2026-12-25 — Build Drone warning test fixed; full PlayMode suite run for v1.1.0
+
+- **`BuildDrone_WarnsForOutOfBandEstimate` was stale.** Since `f695525` Build Drone computes in the background, and the test read the status at once, so it only saw "Computing mass properties...". It now starts the service, waits for each build (30 s limit), and also fails if the cube build fails. Its unfinished build had also made `Drag_ScalesWithArea` fail when it ran next. Test code only.
+- **Run:** all 91 PlayMode tests have passed, in 20 batches (Unity CLI, one at a time), including `Baseline` and `Sweep`. `Drag_ScalesWithArea`, `PosCtl_FullStickSpeed(1.0)` and `PosCtl_ReleaseBrakesAndHolds` needed a rerun: the first for the reason above, the other two after 15-minute timeouts, apparently because the computer slept.
+
 ## 2026-12-21 — Version 1.1.0: get_position and the menu version label
 
 - **`physics_get_position` (header 39):** the port from upstream PR #10 was reviewed against upstream: enum value 39, reply 12 bytes, little-endian float32 x (east), y (up), z (north), metres. Protocol version stays 1.
