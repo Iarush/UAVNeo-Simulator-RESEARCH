@@ -8,6 +8,15 @@ in CLAUDE.md and have not been checked file by file.
 
 ---
 
+## 2026-12-25 — Labs on custom frames, and the gate labs, on the v1.1.0 build
+
+- **What:** ran what the 12-18 regression left out: w2m4, w2m5 and w3m3 step 3 with the default drone, and every flight lab with the 100 mm cube and an asymmetric 7-node frame. Labs at `3ccb150` (`_SIM_TILT_LIMIT` 0.75), unmodified. Report: `docs/lab-regression-custom-frames-2026-12-25.md`.
+- **Gate labs:** pass 2/2 with the default drone, but only when started with `NEO_NO_LAUNCH=1`. Following the READMEs, the lab `Launcher` hangs because the drone is already flying.
+- **Custom frames:** both pass 10 of 14 labs outright, with no crash in flight control or stability warning. w3m2 stalls at 0.75 m on every drone, as before.
+- **Differences:** the asymmetric frame never locked onto the gate in w3m3 step 3 (0/4, cause not established) and stops short of the line in w2m3 (0/2; cube 1/2). w2m6 step 1 prints zero flow on both custom frames.
+- **w4m3:** orbit error 0.11–0.37 m on a clear floor for all three drones. In Drone World it can hit a gate (1.60 m in one default run).
+- **No code changed.** Lab and sim problems are listed in the report, not fixed.
+
 ## 2026-12-25 — takeoff() in start() works in every autograder trial
 
 - **Bug** (release check v1.1.0, bug 1): from trial 2 on, `LevelManager.Start` ran the script's `start()` before the new drone's `Flight.Start`, which then reset `TargetAltitude` to the ground and cancelled the takeoff.
