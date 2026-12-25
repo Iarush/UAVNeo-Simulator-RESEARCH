@@ -125,6 +125,28 @@ namespace UAVSim.Tests.PlayMode
             Assert.AreEqual(2.7f, DroneMass(), 1e-4f, "Rigidbody mass");
         }
 
+        [UnityTest, Order(2)]
+        public IEnumerator Build_ThenClear_FliesTheDefaultDrone()
+        {
+            Assert.IsTrue(File.Exists(CubeStl), $"Missing {CubeStl}");
+            yield return EnsureService();
+            yield return Build(CubeStl, 1000f, r => { });
+
+            Type loader = GameType("CustomFrameLoader");
+            FieldInfo cachedKey = loader.GetField("cachedKey", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.IsNotNull(cachedKey.GetValue(null), "Build Drone cached no result, so this test shows nothing");
+
+            // The real Clear button is hand-built in the Editor, so the script goes on an object made here.
+            Component indicator = new GameObject("ClearTest").AddComponent(GameType("CustomDroneIndicator"));
+            Call(indicator, "ClearCustomDrone");
+            Assert.AreEqual("", (string)GetStatic(loader, "SelectedSTLPath"));
+            Assert.IsNull(cachedKey.GetValue(null), "the cached build was kept");
+
+            yield return Begin(r => { });
+            Assert.IsFalse(logLines.Exists(l => l.StartsWith("[CustomFrameLoader]")), "The loader ran:\n" + string.Join("\n", logLines.FindAll(l => l.Contains("CustomFrameLoader"))));
+            Assert.AreNotEqual(1.7f, DroneMass(), "Rigidbody still has the cube's mass");
+        }
+
         [UnityTest, Order(3)]
         public IEnumerator MainThread_LargeMeshes_ParseAndConvexHull(
             [Values(50, 145, 289)] int n) // 30k, 252k, 1.0M triangles
