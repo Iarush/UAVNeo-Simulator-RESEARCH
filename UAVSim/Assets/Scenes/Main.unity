@@ -64439,6 +64439,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   numDrones: {fileID: 1606082660}
+  versionText: {fileID: 2030344260}
 --- !u!1 &1827151308
 GameObject:
   m_ObjectHideFlags: 0
@@ -71761,7 +71762,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: Release v1.0.0
+  m_Text: Release v1.1.0
 --- !u!222 &2030344261
 CanvasRenderer:
   m_ObjectHideFlags: 0
