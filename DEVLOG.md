@@ -8,6 +8,14 @@ in CLAUDE.md and have not been checked file by file.
 
 ---
 
+## 2026-12-25 — Script for a "custom drone armed" indicator (UI not wired yet)
+
+- **New `UI/CustomDroneIndicator.cs`:** shows a hand-built menu object while Begin would try to fly a built custom drone, with the STL's name in its label. Armed means a stored STL path and a valid motor layout, so browsing to an STL without building it does not count.
+- **Clear:** `ClearCustomDrone()`, for the button's On Click, empties `SelectedSTLPath` and `SelectedNodes`, sets `SelectedDensity` back to 1000, and calls `CustomFrameLoader.ClearBuildCache()`. What is typed in the import panel stays. `CustomFrameLoader.cs` is unchanged.
+- **Not visible yet:** no scene or prefab was edited. The owner builds the UI in the Editor; the steps are in the pull request. Unassigned fields are safe. If the script sits on or inside its own indicator it logs a warning and leaves it visible, because hiding it would stop the script.
+- **Tests:** new `CustomDroneIndicatorTests.cs` (4 of 4 pass, on objects made in the test) and `Build_ThenClear_FliesTheDefaultDrone` in `CustomFrameImportTests.cs` (passes: a real Build Drone, Clear, then Begin flies the default drone). 6 of 6 related tests pass (two other import tests, the menu version label, three Python tests). `Python_TakeoffInStart_UsesScriptLaunchHeight` first failed because the UDP ports were in use: three import tests had run before it in the same Unity process and had not closed theirs. It passed in a batch without import tests.
+- **Not tested:** the real menu UI and the button click, a missing STL (the indicator still shows it as armed; Begin logs the reason and flies the default drone), and the rest of the PlayMode suite.
+
 ## 2026-12-25 — v1.1.0 release check: full test suite, Windows build, takeoff in the built app
 
 - **Tests:** all 92 PlayMode tests passed on `e0eb96d` with no reruns (22 before that commit on the same code, 70 after it), including `Baseline` and `Sweep`.
