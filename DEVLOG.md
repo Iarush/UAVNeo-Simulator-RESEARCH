@@ -8,6 +8,14 @@ in CLAUDE.md and have not been checked file by file.
 
 ---
 
+## 2026-12-25 — v1.1.0 release check: full test suite, Windows build, takeoff in the built app
+
+- **Tests:** all 92 PlayMode tests passed on `e0eb96d` with no reruns (22 before that commit on the same code, 70 after it), including `Baseline` and `Sweep`.
+- **Build:** Windows player built from `e0eb96d` in 22 min. `sharedassets4.assets.resS` is 109.8 MB, so it needs Git LFS. The player has DroneWorld lighting re-baked by Unity during the build.
+- **Takeoff in the built app:** a script using `uav-neo-library` `6391caa` called `takeoff()` in `start()` in Exploration mode (Drone World). It climbed 1.00 m above its start, held, landed and disarmed. The log shows the switch to `send_pcmd` before arming.
+- **Visual check, part 1:** from screenshots, four propellers, still before launch and blurred in flight. Not judged: continuous spinning, flicker, and turning flight.
+- **Not tested in the built app:** keyboard takeoff, custom frames and the import panel, visual check parts 2 and 3, races, the autograder, labs, and Python in WSL.
+
 ## 2026-12-25 — A takeoff in a script's start() now climbs to 1 m, not 3 m
 
 - **Bug:** `LevelManager.HandleStart` ran the script's `start()` before the next `Update` switched `Flight.Mode` from `PosCtl` to `Pcmd`. In Exploration mode a `takeoff()` in `start()` therefore got the keyboard launch height (3 m).
