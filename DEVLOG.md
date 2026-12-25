@@ -8,6 +8,17 @@ in CLAUDE.md and have not been checked file by file.
 
 ---
 
+## 2026-12-25 — A Python program that disappears mid-image no longer breaks the sim
+
+- **Bug:** `PythonInterface.SendFragmented` read the reply without checking it. `SafeRecieve` returns null after a timeout (it has already logged the error and dropped every script), so a script that closed or hung during `get_color_image` or `get_downward_image` threw a `NullReferenceException` out of `LevelManager.Update`.
+- **Fix:** `SendFragmented` stops when there is no reply. Both callers already end the call when it returns false.
+- **Late replies:** after an error, the next `PythonCall` first empties the sync socket. Otherwise a late `python_send_next` from the dropped script was taken as the next script's first reply, and that script hung. A `python_exit` found there still disconnects its script.
+- **Async (Jupyter) version:** `SendFragmentedAsync` waited forever with no timeout, and took the next packet from any program as the reply. If a notebook closed mid-image, the next script's `connect` was answered with an error. It now waits at most 5 s, for the program it is sending to. Connect requests that arrive meanwhile are dropped, and the Python library repeats them every 0.25 s.
+- `HandleError` also skips the empty slots of scripts that already left (more than one drone), which used to log an extra exception each.
+- **Unchanged:** headers, packet contents and protocol version. Under Unity's Mono on this machine, a closed client showed up as the 5 s timeout, not as a connection reset, so the sim still freezes for up to 5 s in that case.
+- **Tests:** new `PythonDisconnectTests.cs` (6 cases: colour and downward image, client closed or silent; async closed or silent). In each, a second client must then connect, and in the sync cases be served. Without the fix all 6 failed: 4 with the `NullReferenceException`, 2 because the next client got an error instead of a connect reply. Without only the socket emptying, the silent colour case failed. With the fix 6 of 6 pass, and so do 5 related tests (the other Python tests, the menu version label, and Build Drone then Begin).
+- **Not tested:** the real Python library, WSL, more than one drone, the autograder and races, the rest of the PlayMode suite, and a player build.
+
 ## 2026-12-25 — v1.1.0 release check: full test suite, Windows build, takeoff in the built app
 
 - **Tests:** all 92 PlayMode tests passed on `e0eb96d` with no reruns (22 before that commit on the same code, 70 after it), including `Baseline` and `Sweep`.
