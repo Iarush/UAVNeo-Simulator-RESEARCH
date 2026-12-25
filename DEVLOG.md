@@ -8,13 +8,42 @@ in CLAUDE.md and have not been checked file by file.
 
 ---
 
+## 2026-12-25 — v1.1.0 release check: full test suite, Windows build, takeoff in the built app
+
+- **Tests:** all 92 PlayMode tests passed on `e0eb96d` with no reruns (22 before that commit on the same code, 70 after it), including `Baseline` and `Sweep`.
+- **Build:** Windows player built from `e0eb96d` in 22 min. `sharedassets4.assets.resS` is 109.8 MB, so it needs Git LFS. The player has DroneWorld lighting re-baked by Unity during the build.
+- **Takeoff in the built app:** a script using `uav-neo-library` `6391caa` called `takeoff()` in `start()` in Exploration mode (Drone World). It climbed 1.00 m above its start, held, landed and disarmed. The log shows the switch to `send_pcmd` before arming.
+- **Visual check, part 1:** from screenshots, four propellers, still before launch and blurred in flight. Not judged: continuous spinning, flicker, and turning flight.
+- **Not tested in the built app:** keyboard takeoff, custom frames and the import panel, visual check parts 2 and 3, races, the autograder, labs, and Python in WSL.
+
+## 2026-12-25 — A takeoff in a script's start() now climbs to 1 m, not 3 m
+
+- **Bug:** `LevelManager.HandleStart` ran the script's `start()` before the next `Update` switched `Flight.Mode` from `PosCtl` to `Pcmd`. In Exploration mode a `takeoff()` in `start()` therefore got the keyboard launch height (3 m).
+- **Fix:** the block in `Update` that sets the mode is now `LevelManager.ApplyFlightMode`, and `HandleStart` also calls it just before `start()` runs. `Flight.cs` is unchanged. The other effect is that anything else `start()` sends is also flown as `send_pcmd` from the first physics step, not one frame later.
+- **Test:** new `PythonTakeoffTests.cs`. A loopback UDP client plays the script and sends takeoff in reply to `unity_start`; the test calls `LevelManager.HandleStart`. Without the fix it failed: target 3.000 m, reached 2.987 m. With the fix it passes: target 1.000 m, reached 0.987 m.
+- **Run:** 22 PlayMode tests passed, with no reruns (Unity CLI, 4 batches): the new test, the other Python tests, takeoff (script and keyboard), landing, `PosCtl_*`, `Pcmd*`, `TiltLimit_AllPaths`, `NoVelocityWritesInFlight`, and the tuning tests that switch modes.
+- **Not tested:** the START button press itself, the real Python library, races, the autograder (including its automatic start on later trials), the rest of the PlayMode suite and a player build.
+
+## 2026-12-25 — Build Drone warning test fixed; full PlayMode suite run for v1.1.0
+
+- **`BuildDrone_WarnsForOutOfBandEstimate` was stale.** Since `f695525` Build Drone computes in the background, and the test read the status at once, so it only saw "Computing mass properties...". It now starts the service, waits for each build (30 s limit), and also fails if the cube build fails. Its unfinished build had also made `Drag_ScalesWithArea` fail when it ran next. Test code only.
+- **Run:** all 91 PlayMode tests have passed, in 20 batches (Unity CLI, one at a time), including `Baseline` and `Sweep`. `Drag_ScalesWithArea`, `PosCtl_FullStickSpeed(1.0)` and `PosCtl_ReleaseBrakesAndHolds` needed a rerun: the first for the reason above, the other two after 15-minute timeouts, apparently because the computer slept.
+
+## 2026-12-21 — Version 1.1.0: get_position and the menu version label
+
+- **`physics_get_position` (header 39):** the port from upstream PR #10 was reviewed against upstream: enum value 39, reply 12 bytes, little-endian float32 x (east), y (up), z (north), metres. Protocol version stays 1.
+- **Version:** `bundleVersion` 1.0.0 -> 1.1.0 (upstream uses 1.0.1 for different content). It is the only source: `MainMenu.versionText`, wired to the existing `Version` label in `Main.unity`, is set to `Release v{Application.version}` in `Start`. The static text in `Main.unity` and `Drone Builder.unity` also says v1.1.0; `Drone Builder.unity` is not in the build settings, so only its text changed.
+- **Tests:** new `PythonGetPositionTests.cs` (header number; a loopback UDP client gets the drone's `transform.position`) and `MenuVersionTests.cs`.
+- **Run:** 7 of 7 PlayMode tests passed (`-testFilter "GetPosition|MenuVersionTests|FlightConfigTests"`, Unity CLI, with Unity Hub open and signed in). Not run: the rest of the PlayMode suite and a player build.
+- **Real Python library:** `uav-neo-library` `6391caa` (Windows Python 3.9, loopback) against the sim in Play mode, through a temporary test that is not in the repo. 360 of 360 `get_position()` samples equalled the drone's position in Unity exactly. The unmodified labs `flights/waypoint_flight` (`goto_position`) and week 4 module 1 completed with `NEO_RECORD` on; both used to crash. `goto_position` settled 0.27-0.38 m from its target, inside the lab's 0.5 m tolerance.
+
 ## 2026-12-21 — Lab regression follow-ups
 
 Details in `docs/lab-regression-2026-12-18.md` (follow-up sections).
 
 - **w4m3 fix (lab side):** `_SIM_TILT_LIMIT` 0.5 → 0.75 in `uav-neo-summer-course-labs` `labs/neo_lab.py` (PR #2, merged). Orbit max radius error 1.59–1.62 → 0.51–0.59 m (pre-physics 0.50); the other labs are unchanged.
 - **WSL → sim:** blocked on this machine because the installer's firewall rule was never added; the original installer and the fork behave the same. The installer's command picks the hidden `vSwitch (WSL (Hyper-V firewall))` adapter and fails; the rule was added on `vEthernet (WSL (Hyper-V firewall))`, and a lab then ran from the student WSL venv against v1.0.1, and connected to the HEAD player.
-- **`physics_get_position` (header 39):** ported from upstream PR #10 on `feature/physics-get-position`; not compiled yet (no Unity licence on this machine).
+- **`physics_get_position` (header 39):** ported from upstream PR #10 on `feature/physics-get-position`; tested in Unity for v1.1.0, see the entry above.
 - **Still open:** launch options from upstream v1.0.1 (`LaunchOptions.cs`) are missing from the fork; gate labs and custom frames not run.
 
 ## 2026-12-18 — Lab regression run (real-flight-physics)

@@ -14,6 +14,12 @@ public class MainMenu : MonoBehaviour
     /// </summary>
     [SerializeField]
     private GameObject numDrones;
+
+    /// <summary>
+    /// The version label in the corner of the menu. Start sets it from PlayerSettings.bundleVersion (Application.version).
+    /// </summary>
+    [SerializeField]
+    private Text versionText;
     #endregion
 
     #region Constants
@@ -361,6 +367,11 @@ public class MainMenu : MonoBehaviour
 
     private void Start()
     {
+        if (this.versionText != null)
+        {
+            this.versionText.text = $"Release v{Application.version}";
+        }
+
         // Hide panes
         this.controllsPane.gameObject.SetActive(false);
         this.settingsPane.gameObject.SetActive(false);
