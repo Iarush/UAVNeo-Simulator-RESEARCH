@@ -322,6 +322,8 @@ Note that after a connection is established, this protocol is **completely synch
 
 Color images are too large to send in a single UDP packet, so they are split across several UDP packets (max packet size: 65507 bytes). After each packet, UAVSim blocks until Python responds with the `python_send_next` message, which indicates that it is ready to receive the next fragment.
 
+If the Python program closes or stops answering partway through, UAVSim waits up to 5 seconds, logs an error and stops sending. A connected script is disconnected, and another one can then connect. While the async client waits, it also delays new connections.
+
 ## Modeling Error
 
 When the "Realism" option is enabled via the settings, a realistic amount of random gaussian error is added to the following sensors:

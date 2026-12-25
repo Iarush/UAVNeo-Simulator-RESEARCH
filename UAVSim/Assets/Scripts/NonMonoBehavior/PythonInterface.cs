@@ -218,6 +218,11 @@ public class PythonInterface
     private readonly List<IPEndPoint> pythonEndPoints;
 
     /// <summary>
+    /// True if the sync socket may still hold packets from scripts which HandleError dropped.
+    /// </summary>
+    private bool mustDiscardStalePackets;
+
+    /// <summary>
     /// Connect the sync client to a Python script.
     /// </summary>
     /// <param name="remoteEndPoint">The endpoint (IP + port) of the connecting Python script.</param>
@@ -297,6 +302,11 @@ public class PythonInterface
     /// <param name="function">The Python function to call (start or update)</param>
     private void PythonCall(Header function)
     {
+        if (this.mustDiscardStalePackets)
+        {
+            this.DiscardStalePackets();
+        }
+
         for (int i = 0; i < this.pythonEndPoints.Count; i++)
         {
             if (this.pythonEndPoints[i] == null)
@@ -514,6 +524,12 @@ public class PythonInterface
             this.udpClient.Send(sendData, sendData.Length, endPoint);
 
             byte[] response = this.SafeRecieve(endPoint);
+            if (response == null)
+            {
+                // Python disappeared or timed out; SafeRecieve already reported it and dropped the connection
+                return false;
+            }
+
             Header responseHeader = (Header)response[0];
             switch(responseHeader)
             {
@@ -564,14 +580,45 @@ public class PythonInterface
     }
 
     /// <summary>
+    /// Empties the sync socket after an error, so that a late reply from a dropped script is not mistaken for a
+    /// reply from the next one.
+    /// </summary>
+    private void DiscardStalePackets()
+    {
+        this.mustDiscardStalePackets = false;
+        while (this.udpClient.Client.Poll(0, SelectMode.SelectRead))
+        {
+            try
+            {
+                IPEndPoint sender = new IPEndPoint(IPAddress.Any, 0);
+                byte[] data = this.udpClient.Receive(ref sender);
+                if (data.Length > 0 && (Header)data[0] == Header.python_exit)
+                {
+                    this.RemoveSyncClient(sender.Port);
+                }
+            }
+            catch (SocketException e) when (e.SocketErrorCode == SocketError.ConnectionReset)
+            {
+                // Some platforms report a send to a closed port this way, here the error packet sent to the dropped script
+            }
+        }
+    }
+
+    /// <summary>
     /// Sends an error response to all Python scripts and passes the error to the LevelManager.
     /// </summary>
     /// <param name="errorText">The error text to show.</param>
     /// <param name="errorCode">The error code to send to the Python scripts.</param>
     private void HandleError(string errorText, Error errorCode)
     {
+        this.mustDiscardStalePackets = true;
         foreach (IPEndPoint endPoint in this.pythonEndPoints)
         {
+            if (endPoint == null)
+            {
+                continue;
+            }
+
             try
             {
                 this.udpClient.Send(new byte[] { (byte)Header.error, (byte)errorCode }, 1, endPoint);
@@ -689,22 +736,82 @@ public class PythonInterface
     /// </summary>
     /// <param name="bytes">The bytes to send (must be divisible by numPackets).</param>
     /// <param name="numPackets">The number of packets to split the data across.</param>
+    /// <param name="destination">The end point of the Python program which requested the data.</param>
+    /// <remarks>
+    /// Gives up if the program disappears. The async thread also accepts connections, so waiting forever, or an
+    /// exception which ends the thread, would stop every other Python program from connecting.
+    /// </remarks>
     private void SendFragmentedAsync(byte[] bytes, int numPackets, IPEndPoint destination)
     {
         int blockSize = bytes.Length / numPackets;
         byte[] sendData = new byte[blockSize];
-        for (int i = 0; i < numPackets; i++)
+        try
         {
-            Buffer.BlockCopy(bytes, i * blockSize, sendData, 0, blockSize);
-            this.udpClientAsync.Send(sendData, sendData.Length, destination);
-
-            byte[] response = this.udpClientAsync.Receive(ref destination);
-            if (response == null || (Header)response[0] != Header.python_send_next)
+            for (int i = 0; i < numPackets; i++)
             {
-                this.udpClientAsync.Send(new byte[] { (byte)Header.error, (byte)Error.fragment_mismatch }, 1, destination);
-                break;
+                Buffer.BlockCopy(bytes, i * blockSize, sendData, 0, blockSize);
+                this.udpClientAsync.Send(sendData, sendData.Length, destination);
+
+                byte[] response = this.ReceiveAsyncFrom(destination);
+                if (response == null || response.Length == 0 || (Header)response[0] != Header.python_send_next)
+                {
+                    this.udpClientAsync.Send(new byte[] { (byte)Header.error, (byte)Error.fragment_mismatch }, 1, destination);
+                    break;
+                }
             }
         }
+        catch (Exception e) when (this.isClosing && (e is SocketException || e is ObjectDisposedException))
+        {
+            // HandleExit closed the client; ProcessAsyncCalls stops the thread
+        }
+    }
+
+    /// <summary>
+    /// Waits up to timeoutTime for a packet from one Python program via the async client.
+    /// </summary>
+    /// <param name="source">The end point of the Python program from which to receive data.</param>
+    /// <returns>The data in the packet, or null if the program closed or did not respond in time.</returns>
+    /// <remarks>
+    /// Packets from other programs are dropped, except for an exit. The Python library repeats its connect
+    /// request until it is answered, so a program which connects meanwhile is only delayed.
+    /// </remarks>
+    private byte[] ReceiveAsyncFrom(IPEndPoint source)
+    {
+        Socket socket = this.udpClientAsync.Client ?? throw new ObjectDisposedException(nameof(UdpClient));
+        System.Diagnostics.Stopwatch timer = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            while (timer.ElapsedMilliseconds < PythonInterface.timeoutTime)
+            {
+                // A timeout of 0 would wait forever
+                socket.ReceiveTimeout = Math.Max(1, PythonInterface.timeoutTime - (int)timer.ElapsedMilliseconds);
+                IPEndPoint sender = new IPEndPoint(IPAddress.Any, 0);
+                byte[] data = this.udpClientAsync.Receive(ref sender);
+                if (sender.Equals(source))
+                {
+                    return data;
+                }
+
+                if (data.Length > 0 && (Header)data[0] == Header.python_exit)
+                {
+                    this.RemoveSyncClient(sender.Port);
+                }
+            }
+        }
+        catch (SocketException e) when (e.SocketErrorCode == SocketError.TimedOut || e.SocketErrorCode == SocketError.ConnectionReset)
+        {
+            // Handled below, together with running out of time between packets
+        }
+        finally
+        {
+            if (!this.isClosing)
+            {
+                socket.ReceiveTimeout = 0;
+            }
+        }
+
+        Debug.LogError($"The Python program on port [{source.Port}] stopped responding while UAVSim was sending it an image.");
+        return null;
     }
     #endregion
 }
