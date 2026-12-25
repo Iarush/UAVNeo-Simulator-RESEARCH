@@ -18,6 +18,7 @@ using Debug = UnityEngine.Debug;
 public class ImportPageUI : MonoBehaviour
 {
     private const string NoPathLabel = "File Path: (none selected)";
+    private const float MinStatusFontSize = 8f;
 
     public TMP_Text selectedPathText;
     public TMP_InputField densityInput;
@@ -44,6 +45,8 @@ public class ImportPageUI : MonoBehaviour
     // service state. Both are kept here and recombined by SetStatus/RefreshStatus so neither
     // overwrites the other.
     private string pageMessage = string.Empty;
+    // True while pageMessage is about the picked STL and the typed density, so typing must update it.
+    private bool messageShowsDensity;
     private int shownServiceVersion = -1;
 
     // Presets as last read from disk, in dropdown order (option i + 1).
@@ -75,6 +78,21 @@ public class ImportPageUI : MonoBehaviour
     private const string ComputingMessage = "Computing mass properties...";
     private BuildJob buildJob;
 
+    private void Awake()
+    {
+        if (densityInput != null)
+            densityInput.onValueChanged.AddListener(_ => OnDensityChanged());
+
+        // A long build error shrinks to stay inside the box instead of running over the table below it.
+        if (statusText != null)
+        {
+            statusText.fontSizeMax = statusText.fontSize;
+            statusText.fontSizeMin = MinStatusFontSize;
+            statusText.enableAutoSizing = true;
+            statusText.overflowMode = TextOverflowModes.Ellipsis;
+        }
+    }
+
     private void OnEnable()
     {
         // Started here rather than in CustomFrameLoader.Awake(): the bundled interpreter takes
@@ -94,7 +112,7 @@ public class ImportPageUI : MonoBehaviour
         if (buildJob != null)
             SetStatus(ComputingMessage);
         else
-            SetStatus(selectedPath == null ? string.Empty : DescribeSelection(selectedPath));
+            ShowSelection();
 
         // Re-read on every open, so the list always matches the file.
         RefreshPresetDropdown(selectedPresetName);
@@ -145,7 +163,7 @@ public class ImportPageUI : MonoBehaviour
         // carrying a previous frame's nodes - only NodePlacementUI repopulates the list.
         CustomFrameLoader.SelectedNodes.Clear();
 
-        SetStatus(DescribeSelection(path));
+        ShowSelection();
     }
 
     private void OnStlPickCancelled()
@@ -180,6 +198,7 @@ public class ImportPageUI : MonoBehaviour
         if (!TryReadDensity(out float density))
         {
             SetStatus("Density must be a positive number.");
+            messageShowsDensity = true;
             return;
         }
 
@@ -193,7 +212,7 @@ public class ImportPageUI : MonoBehaviour
         // Its own message shows under the table when a row is invalid.
         if (!nodePlacement.TryGetNodesForBuild(out List<CustomFrameLoader.NodeData> nodes))
         {
-            SetStatus(DescribeSelection(selectedPath));
+            ShowSelection();
             return;
         }
 
@@ -257,7 +276,9 @@ public class ImportPageUI : MonoBehaviour
         if (!job.ok)
         {
             Debug.LogError($"[ImportPageUI] Build Drone failed for {fileName} after {job.elapsedMs} ms: {job.error}");
-            SetStatus($"Build failed: {job.error}");
+            // The status box holds two lines and the service names the file by its full path, which the log line
+            // above keeps.
+            SetStatus($"Build failed: {job.error.Replace(job.path, fileName)}");
             // The service may have been busy or down; refresh its status line.
             MassServiceLauncher.EnsureRunning();
             return;
@@ -439,8 +460,22 @@ public class ImportPageUI : MonoBehaviour
         presetDropdown.RefreshShownValue();
     }
 
+    /// <summary>Shows the picked STL and whether the density is usable, and keeps that current as it is typed.</summary>
+    private void ShowSelection()
+    {
+        SetStatus(selectedPath == null ? string.Empty : DescribeSelection(selectedPath));
+        messageShowsDensity = selectedPath != null;
+    }
+
+    private void OnDensityChanged()
+    {
+        if (messageShowsDensity)
+            ShowSelection();
+    }
+
     private void SetStatus(string message)
     {
+        messageShowsDensity = false;
         pageMessage = message;
         RefreshStatus();
     }

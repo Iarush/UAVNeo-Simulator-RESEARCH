@@ -8,6 +8,13 @@ in CLAUDE.md and have not been checked file by file.
 
 ---
 
+## 2026-12-25 — Import panel status text: density and long errors
+
+- **Stale density message** (release check v1.1.0, bug 5): "enter a positive density" stayed after a density was typed. `ImportPageUI` now updates the message as the density changes, but only while the message is about the picked STL or the density.
+- **Long build errors over the table header** (bug 4): the panel now names the STL by its file name where the service gives its full path, and the status text shrinks (13 down to 8 px) to stay inside its box. The Console line keeps the full reason with the full path. Script only; no scene or prefab edits.
+- **Tests:** two new tests in `CustomFrameImportTests.cs`, on the real panel and service. Both fail without the fix and pass with it. For a bad STL in a long path the status was 74.3 px tall in its 32 px box; now it is 31.9 px, at font size 9.35, with nothing cut off. 4 of 4 related tests pass: Build Drone then Begin, changing the density after a build, reopening the panel during a 1M-triangle build, and the menu version label.
+- **Not tested:** the look on a real screen, errors longer than the bad-STL one, the other PlayMode tests, and a player build.
+
 ## 2026-12-25 — A Python program that disappears no longer breaks the sim or blocks the next one
 
 - **Bug:** `PythonInterface.SendFragmented` read the reply without checking it. `SafeRecieve` returns null after a timeout (it has already logged the error and dropped every script), so a script that closed or hung during `get_color_image` or `get_downward_image` threw a `NullReferenceException` out of `LevelManager.Update`.
