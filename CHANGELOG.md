@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased] - 2026-11-09
 
 ### Added
-- **Windows build on the `windows` branch.** Built from `feature/real-flight-physics`. It includes the bundled Python 3.13 mass service under `StreamingAssets/MassService`, so custom frames need no install. This is what the student installer downloads. Mac and Linux builds are not made.
+- **Windows build on the `windows` branch.** First built on 2026-11-09 from commit `2eac068`, when this work was on `feature/real-flight-physics`. Rebuilt on 2026-12-17 from `fab1a6b` on `main`, and on 2026-12-25 as v1.1.0 from `e0eb96d`. It includes the bundled Python 3.13 mass service under `StreamingAssets/MassService`, so custom frames need no install. This is what the student installer downloads. Mac and Linux builds are not made.
 
 ## [1.1.0] - 2026-12-21
 
