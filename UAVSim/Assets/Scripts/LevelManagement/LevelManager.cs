@@ -128,6 +128,15 @@ public class LevelManager : MonoBehaviour
     public static float TimePenalty { get { return LevelManager.instance.timePenalty; } }
 
     /// <summary>
+    /// The index of the most recent key point a drone passed (0 = start, then checkpoints, then finish).
+    /// Read by RunDiagnostics.
+    /// </summary>
+    public static int CurrentKeyPoint(int droneIndex = 0)
+    {
+        return LevelManager.instance.curKeyPoints[droneIndex];
+    }
+
+    /// <summary>
     /// Displays a simulation error to the screen manager and logs it to standard error.
     /// </summary>
     /// <param name="errorText">A message describing the error.</param>
@@ -457,6 +466,11 @@ public class LevelManager : MonoBehaviour
     private bool wasConnectedProgramsChanged;
 
     /// <summary>
+    /// True if user program mode should start on the next call to Update (-uavsim-autostart).
+    /// </summary>
+    private bool isAutoStartPending;
+
+    /// <summary>
     /// The fixed camera(s) which capture the race.
     /// </summary>
     /// <remarks>These cameras are children of the LevelManager game object.</remarks>
@@ -515,7 +529,13 @@ public class LevelManager : MonoBehaviour
     {
         this.FindKeyPoints();
         this.SpawnPlayers();  // Depends on FindKeyPoints to find the start keypoint
-        this.SetTimeScale(1.0f);  // Depends on SpawnPlayers to create the screen manager
+        this.SetTimeScale(LaunchOptions.Current.TimeScale);  // Depends on SpawnPlayers to create the screen manager
+
+        // Automated runs (-uavsim-diagnostics): record the drone's path
+        if (!string.IsNullOrEmpty(LaunchOptions.Current.DiagnosticsPath))
+        {
+            this.gameObject.AddComponent<RunDiagnostics>();
+        }
 
         switch (LevelManager.LevelManagerMode)
         {
@@ -632,8 +652,21 @@ public class LevelManager : MonoBehaviour
             this.HandleExit();
         }
 
+        // Automated runs (-uavsim-autostart): start once a program connects, as if START was pressed. This waits one
+        // frame because the async thread reports the connection before it sends the connect reply, which must arrive first
+        if (this.isAutoStartPending)
+        {
+            this.isAutoStartPending = false;
+            if (this.pythonInterface.ConnectedPrograms.Length > 0)
+            {
+                this.HandleStart();
+            }
+        }
+
         if (this.wasConnectedProgramsChanged)
         {
+            this.isAutoStartPending = LaunchOptions.Current.AutoStart && this.pythonInterface.ConnectedPrograms.Length > 0;
+
             this.screenManager.UpdateConnectedPrograms(this.pythonInterface.ConnectedPrograms);
             if (this.pythonInterface.ConnectedPrograms.Length == 0)
             {
