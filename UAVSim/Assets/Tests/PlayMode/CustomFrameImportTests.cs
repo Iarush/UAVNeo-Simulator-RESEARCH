@@ -393,6 +393,63 @@ namespace UAVSim.Tests.PlayMode
 
         private string MakeMillionTriangleStl(out int triangles) => MakeSubdividedCubeStl(289, out triangles); // 12 * 289^2 = 1,002,252
 
+        [UnityTest, Order(7)]
+        public IEnumerator Status_FollowsTheTypedDensity()
+        {
+            Component page = null;
+            yield return OpenPanel(CubeStl, "", p => page = p);
+            page.GetType().GetMethod("OnStlPicked", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(page, new object[] { new[] { CubeStl } });
+            StringAssert.Contains("cube100.stl - enter a positive density.", StatusOf(page));
+
+            SetDensity(page, "1000");
+            StringAssert.Contains("cube100.stl - density 1000 kg/m^3 will be used.", StatusOf(page));
+            SetDensity(page, "-1");
+            StringAssert.Contains("cube100.stl - enter a positive density.", StatusOf(page));
+
+            Call(page, "OnBuildDroneClicked");
+            StringAssert.Contains("Density must be a positive number.", StatusOf(page));
+            SetDensity(page, "1250");
+            StringAssert.Contains("cube100.stl - density 1250 kg/m^3 will be used.", StatusOf(page));
+
+            // Typing must not replace a message about something else.
+            Call(page, "OnStlPickCancelled");
+            SetDensity(page, "1000");
+            StringAssert.Contains("No file selected.", StatusOf(page));
+        }
+
+        [UnityTest, Order(8)]
+        public IEnumerator Status_LongBuildErrorStaysInItsBox()
+        {
+            yield return EnsureService();
+            tempDir = Path.Combine(Path.GetTempPath(), "uavsim-import-test-" + Guid.NewGuid().ToString("N"));
+            string folder = Path.Combine(tempDir, "a long folder name for a student project", "another long folder name inside it");
+            Directory.CreateDirectory(folder);
+            string stl = Path.Combine(folder, "bad.stl");
+            File.WriteAllText(stl, "this is not an STL file");
+
+            Component page = null;
+            yield return OpenPanel(stl, "1000", p => page = p);
+            Call(page, "OnBuildDroneClicked");
+            FieldInfo job = page.GetType().GetField("buildJob", BindingFlags.NonPublic | BindingFlags.Instance);
+            float deadline = Time.realtimeSinceStartup + 30f;
+            while (job.GetValue(page) != null && Time.realtimeSinceStartup < deadline) yield return null;
+            deadline = Time.realtimeSinceStartup + 5f;
+            while (!StatusOf(page).Contains("Mass service: ready") && Time.realtimeSinceStartup < deadline) yield return null;
+            yield return null;
+
+            object text = page.GetType().GetField("statusText").GetValue(page);
+            text.GetType().GetMethod("ForceMeshUpdate", new[] { typeof(bool), typeof(bool) }).Invoke(text, new object[] { false, false });
+            float height = ((Bounds)text.GetType().GetProperty("textBounds").GetValue(text)).size.y;
+            float box = ((Component)text).GetComponent<RectTransform>().rect.height;
+            Debug.Log($"[ImportTest] Status is {height:F1} px tall in a {box:F1} px box, font size {text.GetType().GetProperty("fontSize").GetValue(text)}, " +
+                      $"truncated {text.GetType().GetProperty("isTextTruncated").GetValue(text)}: {StatusOf(page).Replace("\n", " | ")}");
+            StringAssert.Contains("STL file 'bad.stl' contains no triangles", StatusOf(page));
+            StringAssert.Contains("Mass service: ready", StatusOf(page));
+            Assert.LessOrEqual(height, box + 0.5f, "the status runs over the table below it");
+            Assert.AreEqual(false, text.GetType().GetProperty("isTextTruncated").GetValue(text), "the reason is cut off");
+            Assert.IsTrue(errors.Exists(e => e.Contains("Build Drone failed") && e.Contains(stl)), "the log lost the full path:\n" + string.Join("\n", errors));
+        }
+
         private string MakeSubdividedCubeStl(int n, out int triangles)
         {
             tempDir = Path.Combine(Path.GetTempPath(), "uavsim-import-test-" + Guid.NewGuid().ToString("N"));
@@ -412,45 +469,10 @@ namespace UAVSim.Tests.PlayMode
         /// background request is still going, given the ImportPageUI.</param>
         private IEnumerator Build(string stl, float density, Action<long> elapsedMs, Func<Component, IEnumerator> whileComputing = null)
         {
-            // Set here, in the test body: the framework resets it per test, after [SetUp]. Loading
-            // the flight scene a second time in one run logs a PythonInterface port-bind
-            // exception (pre-existing, as in FlightMotorTests); errors are asserted by name instead.
-            LogAssert.ignoreFailingMessages = true;
-            SceneManager.LoadScene(0);
-            yield return null;
-            yield return null;
-
-            UnityEngine.Object menu = UnityEngine.Object.FindAnyObjectByType(GameType("MainMenu"));
-            Assert.IsNotNull(menu, "MainMenu not found");
-            Call(menu, "ShowCustomDroneBuilder");
-            yield return null;
-            yield return null; // NodePlacementUI.Start binds listeners and validates
-
-            var page = (Component)UnityEngine.Object.FindAnyObjectByType(GameType("ImportPageUI"), FindObjectsInactive.Include);
-            Assert.IsNotNull(page, "ImportPageUI not found");
-            Assert.IsTrue(page.gameObject.activeInHierarchy, "Import panel did not open");
-
+            Component page = null;
+            yield return OpenPanel(stl, density.ToString(System.Globalization.CultureInfo.InvariantCulture), p => page = p);
             Type pageType = page.GetType();
-            pageType.GetField("selectedPath", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(page, stl);
-            object densityInput = pageType.GetField("densityInput").GetValue(page);
-            densityInput.GetType().GetProperty("text").SetValue(densityInput, density.ToString(System.Globalization.CultureInfo.InvariantCulture));
-
             object nodeUi = pageType.GetField("nodePlacement").GetValue(page);
-            Type presetNode = GameType("DronePresetNode");
-            var list = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(presetNode));
-            foreach (var n in CubeNodes)
-            {
-                object p = Activator.CreateInstance(presetNode);
-                presetNode.GetField("type").SetValue(p, n.type);
-                presetNode.GetField("x").SetValue(p, n.cad.x);
-                presetNode.GetField("y").SetValue(p, n.cad.y);
-                presetNode.GetField("z").SetValue(p, n.cad.z);
-                presetNode.GetField("massKg").SetValue(p, n.kg);
-                list.Add(p);
-            }
-            object[] showArgs = { list, null };
-            Assert.IsTrue((bool)nodeUi.GetType().GetMethod("TryShowNodes").Invoke(nodeUi, showArgs), $"TryShowNodes: {showArgs[1]}");
-            yield return null;
 
             Type loader = GameType("CustomFrameLoader");
             var button = (UnityEngine.UI.Button)nodeUi.GetType().GetField("buildDroneButton").GetValue(nodeUi);
@@ -481,6 +503,63 @@ namespace UAVSim.Tests.PlayMode
             if (button != null)
                 Assert.IsTrue(button.interactable, "Build Drone should be back on after the build");
             Assert.IsFalse((Status()).Contains("failed"), "Status: " + Status());
+        }
+
+        /// <summary>Loads the menu, opens the import panel and fills in the path, density and cube nodes.</summary>
+        private IEnumerator OpenPanel(string stl, string density, Action<Component> opened)
+        {
+            // Set here, in the test body: the framework resets it per test, after [SetUp]. Loading
+            // the flight scene a second time in one run logs a PythonInterface port-bind
+            // exception (pre-existing, as in FlightMotorTests); errors are asserted by name instead.
+            LogAssert.ignoreFailingMessages = true;
+            SceneManager.LoadScene(0);
+            yield return null;
+            yield return null;
+
+            UnityEngine.Object menu = UnityEngine.Object.FindAnyObjectByType(GameType("MainMenu"));
+            Assert.IsNotNull(menu, "MainMenu not found");
+            Call(menu, "ShowCustomDroneBuilder");
+            yield return null;
+            yield return null; // NodePlacementUI.Start binds listeners and validates
+
+            var page = (Component)UnityEngine.Object.FindAnyObjectByType(GameType("ImportPageUI"), FindObjectsInactive.Include);
+            Assert.IsNotNull(page, "ImportPageUI not found");
+            Assert.IsTrue(page.gameObject.activeInHierarchy, "Import panel did not open");
+
+            Type pageType = page.GetType();
+            pageType.GetField("selectedPath", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(page, stl);
+            SetDensity(page, density);
+
+            object nodeUi = pageType.GetField("nodePlacement").GetValue(page);
+            Type presetNode = GameType("DronePresetNode");
+            var list = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(presetNode));
+            foreach (var n in CubeNodes)
+            {
+                object p = Activator.CreateInstance(presetNode);
+                presetNode.GetField("type").SetValue(p, n.type);
+                presetNode.GetField("x").SetValue(p, n.cad.x);
+                presetNode.GetField("y").SetValue(p, n.cad.y);
+                presetNode.GetField("z").SetValue(p, n.cad.z);
+                presetNode.GetField("massKg").SetValue(p, n.kg);
+                list.Add(p);
+            }
+            object[] showArgs = { list, null };
+            Assert.IsTrue((bool)nodeUi.GetType().GetMethod("TryShowNodes").Invoke(nodeUi, showArgs), $"TryShowNodes: {showArgs[1]}");
+            yield return null;
+
+            opened(page);
+        }
+
+        private static void SetDensity(Component page, string text)
+        {
+            object input = page.GetType().GetField("densityInput").GetValue(page);
+            input.GetType().GetProperty("text").SetValue(input, text);
+        }
+
+        private static string StatusOf(Component page)
+        {
+            object text = page.GetType().GetField("statusText").GetValue(page);
+            return (string)text.GetType().GetProperty("text").GetValue(text);
         }
 
         /// <summary>Presses Begin and waits for the drone; reports Begin-to-first-flight-frame time.</summary>
