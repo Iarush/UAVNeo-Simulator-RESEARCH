@@ -562,10 +562,12 @@ public class LevelManager : MonoBehaviour
     /// <summary>The simulation mode whose input path was last given to the drones' Flight.</summary>
     private SimulationMode? flightModeAppliedFor;
 
-    private void Update()
+    /// <summary>
+    /// The one place that decides who flies: keyboard/controller in default flight (PX4 position mode),
+    /// Python send_pcmd otherwise. Does nothing unless the simulation mode changed since the last call.
+    /// </summary>
+    private void ApplyFlightMode()
     {
-        // The one place that decides who flies: keyboard/controller in default flight
-        // (PX4 position mode), Python send_pcmd otherwise. Applied only when the mode changes.
         if (this.flightModeAppliedFor != this.simulationMode)
         {
             this.flightModeAppliedFor = this.simulationMode;
@@ -575,6 +577,11 @@ public class LevelManager : MonoBehaviour
                 player.Flight.Mode = mode;
             }
         }
+    }
+
+    private void Update()
+    {
+        this.ApplyFlightMode();
 
         switch (this.simulationMode)
         {
@@ -849,6 +856,7 @@ public class LevelManager : MonoBehaviour
             if (this.pythonInterface.ConnectedPrograms.Length > 0)
             {
                 this.simulationMode = SimulationMode.UserProgram;
+                this.ApplyFlightMode();  // Before the script's start(), which may take off
                 this.pythonInterface.HandleStart();
                 this.screenManager.UpdateMode(this.simulationMode);
 

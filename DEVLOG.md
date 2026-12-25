@@ -8,6 +8,14 @@ in CLAUDE.md and have not been checked file by file.
 
 ---
 
+## 2026-12-25 — A takeoff in a script's start() now climbs to 1 m, not 3 m
+
+- **Bug:** `LevelManager.HandleStart` ran the script's `start()` before the next `Update` switched `Flight.Mode` from `PosCtl` to `Pcmd`. In Exploration mode a `takeoff()` in `start()` therefore got the keyboard launch height (3 m).
+- **Fix:** the block in `Update` that sets the mode is now `LevelManager.ApplyFlightMode`, and `HandleStart` also calls it just before `start()` runs. `Flight.cs` is unchanged. The other effect is that anything else `start()` sends is also flown as `send_pcmd` from the first physics step, not one frame later.
+- **Test:** new `PythonTakeoffTests.cs`. A loopback UDP client plays the script and sends takeoff in reply to `unity_start`; the test calls `LevelManager.HandleStart`. Without the fix it failed: target 3.000 m, reached 2.987 m. With the fix it passes: target 1.000 m, reached 0.987 m.
+- **Run:** 22 PlayMode tests passed, with no reruns (Unity CLI, 4 batches): the new test, the other Python tests, takeoff (script and keyboard), landing, `PosCtl_*`, `Pcmd*`, `TiltLimit_AllPaths`, `NoVelocityWritesInFlight`, and the tuning tests that switch modes.
+- **Not tested:** the START button press itself, the real Python library, races, the autograder (including its automatic start on later trials), the rest of the PlayMode suite and a player build.
+
 ## 2026-12-25 — Build Drone warning test fixed; full PlayMode suite run for v1.1.0
 
 - **`BuildDrone_WarnsForOutOfBandEstimate` was stale.** Since `f695525` Build Drone computes in the background, and the test read the status at once, so it only saw "Computing mass properties...". It now starts the service, waits for each build (30 s limit), and also fails if the cube build fails. Its unfinished build had also made `Drag_ScalesWithArea` fail when it ran next. Test code only.
