@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Net;
 using System.Net.Sockets;
+using System.Reflection;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
@@ -13,13 +14,13 @@ namespace UAVSim.Tests.PlayMode
     /// <summary>
     /// takeoff() in a script's start() must work in every autograder trial. The first trial starts on the START
     /// button, later ones start by themselves as their level loads. A loopback UDP client plays the script in
-    /// Lab A; the test calls the START button's handler and ends trial 1 through AutograderManager. Uses the
-    /// flight harness in FlightMotorTests.cs. Category "Python". Needs UDP ports 5064 and 5065 free.
+    /// Lab A; the test calls the START button's handler, or lets -uavsim-autostart start trial 1, and ends trial 1
+    /// through AutograderManager. Each trial must call start() exactly once. Uses the flight harness in FlightMotorTests.cs. Category "Python". Needs UDP ports 5064 and 5065 free.
     /// </summary>
     public partial class FlightMotorTests
     {
         [UnityTest, Category("Python")]
-        public IEnumerator Autograder_TakeoffInStart_WorksInTrial2()
+        public IEnumerator Autograder_TakeoffInStart_WorksInTrial2([Values(false, true)] bool autoStart)
         {
             ClosePythonInterface();
             yield return Fly(DefaultDrone(), arm: false); // For its set-up and log capture; Lab A is loaded below
@@ -27,6 +28,8 @@ namespace UAVSim.Tests.PlayMode
 
             Type levelType = GameType("LevelManager");
             object savedMode = GetStatic(levelType, "LevelManagerMode"), savedInfo = GetStatic(levelType, "LevelInfo");
+            object options = GetStatic(GameType("LaunchOptions"), "Current");
+            FieldInfo autoStartOption = options.GetType().GetField("AutoStart");
             var client = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
             try
             {
@@ -40,19 +43,15 @@ namespace UAVSim.Tests.PlayMode
                 yield return null;
                 Assert.IsNotNull(PythonOfCurrentLevel(), "no PythonInterface: are UDP ports 5064/5065 in use?\n" + string.Join("\n", errors));
 
+                autoStartOption.SetValue(options, autoStart);
                 client.Client.ReceiveTimeout = 20000;
-                client.Send(new[] { ConnectHeader, ProtocolVersion }, 2, new IPEndPoint(IPAddress.Loopback, AsyncPort));
-                float deadline = Time.realtimeSinceStartup + 5f;
-                while (client.Available == 0 && Time.realtimeSinceStartup < deadline) yield return null;
-                Assert.Greater(client.Available, 0, "no reply to connect");
-                var from = new IPEndPoint(IPAddress.Any, 0);
-                Assert.AreEqual(new byte[] { ConnectHeader, 0 }, client.Receive(ref from), "connect reply");
-
+                byte[] connectReply = null;
                 int starts = 0, updatesBeforeStart = 0;
                 Task script = Task.Run(() =>
                 {
                     var sim = new IPEndPoint(IPAddress.Loopback, SyncPort);
                     var any = new IPEndPoint(IPAddress.Any, 0);
+                    connectReply = client.Receive(ref any);
                     while (true)
                     {
                         byte call = client.Receive(ref any)[0];
@@ -68,10 +67,21 @@ namespace UAVSim.Tests.PlayMode
                     }
                 });
 
+                // After the script is listening: autostart may call it on the next frame
+                client.Send(new[] { ConnectHeader, ProtocolVersion }, 2, new IPEndPoint(IPAddress.Loopback, AsyncPort));
+                float deadline = Time.realtimeSinceStartup + 5f;
+                while (connectReply == null && Time.realtimeSinceStartup < deadline) yield return null;
+                Assert.AreEqual(new byte[] { ConnectHeader, 0 }, connectReply, "connect reply");
+
                 float[] heights = new float[2];
                 for (int trial = 0; trial < 2; trial++)
                 {
-                    if (trial == 0)
+                    if (trial == 0 && autoStart)
+                    {
+                        while (starts == 0 && Time.realtimeSinceStartup < deadline) yield return null;
+                        yield return null;
+                    }
+                    else if (trial == 0)
                     {
                         Call(GetStatic(levelType, "instance"), "HandleStart");
                     }
@@ -90,7 +100,7 @@ namespace UAVSim.Tests.PlayMode
                     Assert.IsTrue((bool)Get(flight, "IsArmed"), $"trial {trial + 1}: not armed");
                     for (int f = 0; f < 200 && (bool)Get(flight, "IsLaunching"); f++) yield return FastSteps(10);
                     heights[trial] = drone.transform.position.y - ground;
-                    Report($"AUTOGRADER TRIAL {trial + 1}: clock started {startTime - (Time.time - Time.timeSinceLevelLoad):F4} s after the level loaded, " +
+                    Report($"AUTOGRADER TRIAL {trial + 1} (autostart {autoStart}): clock started {startTime - (Time.time - Time.timeSinceLevelLoad):F4} s after the level loaded, " +
                            $"starts {starts}, target {target:F3} m, height reached {heights[trial]:F3} m");
                     Assert.AreEqual(trial + 1, starts, "start() calls");
                 }
@@ -98,6 +108,7 @@ namespace UAVSim.Tests.PlayMode
                 float expected = Cfg("Sim", "launchHeight");
                 Assert.AreEqual(expected, heights[0], 0.1f, "trial 1 height");
                 Assert.AreEqual(expected, heights[1], 0.1f, "trial 2 height");
+                Assert.AreEqual(2, starts, "start() must run once per trial");
                 Assert.AreEqual(0, updatesBeforeStart, "update() ran before start()");
                 Assert.IsFalse(script.IsCompleted, "the script stopped early: " + script.Exception);
                 Assert.IsEmpty(errors, string.Join("\n", errors));
@@ -106,6 +117,7 @@ namespace UAVSim.Tests.PlayMode
             {
                 ClosePythonInterface();
                 client.Close();
+                autoStartOption.SetValue(options, false);
                 SceneManager.LoadScene(0); // The autograder level needs the LevelInfo which is reset below
                 SetStatic(levelType, "cachedPythonInterface", null);
                 SetStatic(levelType, "LevelManagerMode", savedMode);

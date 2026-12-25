@@ -44,7 +44,7 @@ Changes made by this research project, newest first.
   - Takeoff and landing follow real physics. The drone holds its position when you release the sticks.
   - Light frames that used to climb away now hover.
   - The sim warns you if a custom frame would be hard to control.
-  - Takeoff, landing, drag and the warning are built but not yet approved. The labs were re-run on 2026-12-18; see [Labs and Open Items](#labs-and-open-items).
+  - Takeoff, landing, drag and the warning were approved on 2026-12-25. The labs were re-run on 2026-12-18; see [Labs and Open Items](#labs-and-open-items).
 
 - **2026-10-13** - You can import your own `.stl` drone frame and fly it. Enter the material density and the mass and position of each motor, battery and electronics part on one import panel (4 to 12 rows). The sim finds the centre of mass and inertia, swaps in your mesh and moves the propellers to your motor positions. If the import fails, the default drone loads.
   - Save an import as a preset and pick it from a dropdown later.
@@ -237,7 +237,7 @@ The original flight model reacted almost instantly. The new model follows PX4 v1
 - **Flight tuning sliders (2026-12-14):** max tilt, acceleration (`MPC_ACC_HOR`) and inertia × in the Settings pane, for keyboard/controller flight only (see [Flight Tuning Sliders](#flight-tuning-sliders)). `Drone/FlightTuning.cs` is the one place `Flight` reads them. Each slider only scales a real PX4 or physical value. The plan is in `.plans/flight-tuning-settings-spec.md`.
 - **Drag and stability:** quadratic drag per body axis, sized from the frame's bounds. A warning appears if the frame's control authority is outside the tested band or the rate error oscillates. `FrameStabilityEstimate.cs` gives an estimate at Build Drone.
 
-Status: phases 0 to 3 are done. Phases 4 and 5 are built and awaiting owner approval.
+Status: phases 0 to 3 are done. Phases 4 and 5 were approved on 2026-12-25.
 
 Tests are PlayMode tests in `UAVSim/Assets/Tests/PlayMode/`. Close the Unity Editor and run them with the Unity CLI:
 
