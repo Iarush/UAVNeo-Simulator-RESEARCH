@@ -43,11 +43,11 @@ Changes made by this research project, newest first.
   - Takeoff and landing follow real physics. The drone holds its position when you release the sticks.
   - Light frames that used to climb away now hover.
   - The sim warns you if a custom frame would be hard to control.
-  - Takeoff, landing, drag and the warning are built but not yet approved. The labs still need re-checking against the new physics.
+  - Takeoff, landing, drag and the warning are built but not yet approved. The labs were re-run on 2026-12-18; see [Labs and Open Items](#labs-and-open-items).
 
 - **2026-10-13** - You can import your own `.stl` drone frame and fly it. Enter the material density and the mass and position of each motor, battery and electronics part on one import panel (4 to 12 rows). The sim finds the centre of mass and inertia, swaps in your mesh and moves the propellers to your motor positions. If the import fails, the default drone loads.
   - Save an import as a preset and pick it from a dropdown later.
-  - The sim starts its own Python mass service from a bundled copy, so you install nothing. This works in the Editor. In a Windows build, the bundle is present and the bundled Python answers on port 5070 when started from the build folder. Starting it from the import panel in the build has not been clicked through.
+  - The sim starts its own Python mass service from a bundled copy, so you install nothing. This works in the Editor and in a Windows build.
   - A zoom bar fits the camera to the size of the frame.
 
 - **v1.0.0** - Redesign efforts to labs, autograder, UI, and curriculum. Arena prefab added
@@ -163,7 +163,7 @@ With the Console open during Play:
 
 ## Research Additions: Custom Frames and Real Flight Physics
 
-This research project added two things on top of the original UAVSim: importing a custom drone frame from a CAD file, and a flight model closer to a real PX4 quadcopter. The work is on the `feature/real-flight-physics` branch. Project notes are in `CLAUDE.md`, `DEVLOG.md`, `.plans/real-flight-physics-spec.md` and `docs/flight-audit-2026-10-13.md`.
+This research project added two things on top of the original UAVSim: importing a custom drone frame from a CAD file, and a flight model closer to a real PX4 quadcopter. The work is in `main`. Project notes are in `CLAUDE.md`, `.claude/rules/`, `DEVLOG.md`, `.plans/real-flight-physics-spec.md` and `docs/flight-audit-2026-10-13.md`.
 
 ### Custom Drone Frame Import
 
@@ -186,19 +186,19 @@ The mass numbers come from a small Python service:
 
 Unity then swaps the default drone body for the STL mesh. It sets the `Rigidbody` centre of mass, inertia tensor and inertia rotation from the reply. It moves the propellers to the motor positions. `CustomFrameLoader.cs` does this work.
 
-If anything fails, Unity logs a clear reason and flies the default drone. Failures include the service being down, a bad STL and an invalid motor layout. The wire protocol is fixed; see `CLAUDE.md` for its exact layout. For the step-by-step check, see [Visual Check: Drone and Propellers](#visual-check-drone-and-propellers).
+If anything fails, Unity logs a clear reason and flies the default drone. Failures include the service being down, a bad STL and an invalid motor layout. The wire protocol is fixed; see `.claude/rules/custom-frame-import.md` for its exact layout. For the step-by-step check, see [Visual Check: Drone and Propellers](#visual-check-drone-and-propellers).
 
 A cube of known size and density was checked against hand arithmetic for mass, centre of mass and inertia. They matched.
 
 ### Real Flight Physics
 
-The original flight model reacted almost instantly. The new model follows PX4 v1.17.0 and applies to every drone, including the default one. It was built in phases 0 to 5. The plan is in `.plans/real-flight-physics-spec.md`.
+The original flight model reacted almost instantly. The new model follows PX4 v1.17.0 and applies to every drone, including the default one. It was built in phases 0 to 6. The plan is in `.plans/real-flight-physics-spec.md`; phase 6 has its own plan, named below.
 
 - **Config:** PX4 parameters from the real drone are in `UAVSim/Assets/StreamingAssets/Flight/uav-neo.params`. `tools/extract-px4-params.py` makes the file from QGroundControl `.tlog` files. Sim-only values are in `flight-sim.json`. `FlightConfig.cs` reads both. Only the real drone's behaviour limits are used, not its hardware.
-- **Attitude and rate control:** PX4's attitude and rate loops and control allocation, run at 250 Hz inside `Flight.cs`. Gains are PX4 stock values.
+- **Attitude and rate control:** PX4's attitude and rate loops and control allocation, run at 250 Hz inside `Flight.cs`. Gains are PX4 stock values, except the roll and pitch attitude gains, which are the real drone's 6.5.
 - **Motors:** each motor is sized so the drone hovers at `MPC_THR_HOVER`. Each has a first-order lag and pushes at its own position, so the centre of mass and motor layout matter.
 - **Position control:** PX4 velocity, position and vertical loops. Released sticks brake by tilting, then hold position. The keyboard and controller fly PX4 POSCTL. `send_pcmd` keeps its existing tilt meaning.
-- **Takeoff and landing:** a physics takeoff to 1.0 m and a landing at 0.6 m/s with a land detector. Motors spin down on disarm. Custom frames get a convex `MeshCollider` for ground contact.
+- **Takeoff and landing:** a physics takeoff to 3 m from the keyboard or controller and 1 m from Python, and a landing at 0.6 m/s with a land detector. Motors spin down on disarm. Custom frames get a convex `MeshCollider` for ground contact.
 - **Keyboard flight (phase 6, 2026-11-22):** the keyboard and controller fly PX4's acceleration-based position mode (`MPC_POS_MODE` 4), as the real drone does. Top speed is 10 m/s × MaxSpeed: 5 m/s at the default 0.5, 10 m/s at full. The drone leans at most 15° on every path (the real drone's `MPC_MAN_TILT_MAX`), including `send_pcmd`. A 180° turn at 5 m/s reverses the drone's direction in about 4 s. Rotor drag (PX4 Gazebo x500 coefficient) slows the drone at speed. The plan is in `.plans/posctl-yaw-reversal-spec.md`.
 - **Flight tuning sliders (2026-12-14):** max tilt, acceleration (`MPC_ACC_HOR`) and inertia × in the Settings pane, for keyboard/controller flight only (see [Flight Tuning Sliders](#flight-tuning-sliders)). `Drone/FlightTuning.cs` is the one place `Flight` reads them. Each slider only scales a real PX4 or physical value. The plan is in `.plans/flight-tuning-settings-spec.md`.
 - **Drag and stability:** quadratic drag per body axis, sized from the frame's bounds. A warning appears if the frame's control authority is outside the tested band or the rate error oscillates. `FrameStabilityEstimate.cs` gives an estimate at Build Drone.
@@ -217,19 +217,20 @@ Use `-testCategory "!Sweep"` to skip the slow stability sweep.
 
 - Windows only. The bundled Python is the Windows embeddable package.
 - Quadcopters in an X layout only: exactly four motors, one per corner. Plus layouts, hex and octo frames are not supported.
-- The loaded mesh is mirrored relative to the CAD file. This is harmless on a symmetric frame and wrong on a chiral one. It is deferred, not fixed.
 - Preset STL paths are absolute. If the file moves, the preset loads with a missing file and the panel says so.
-- In a Windows build (2026-11-09) the bundled Python is copied into the player and answers a probe on port 5070 when started from the build folder. Starting it from the import panel in the player, and a machine without Python, have not been tested.
+- In a Windows build, the owner confirmed that the import panel starts the service and the import works (2026-12-15), and that the no-Python test passes (2026-12-17). Both checks were on builds before v1.1.0; the import panel has not been tested in the v1.1.0 build.
 
-### Future Work: Labs
+### Labs and Open Items
 
-The labs have not been re-checked against the new physics. Flight now uses PX4-style control, motor lag, drag and a real takeoff and landing. Timing and behaviour the labs relied on may be different. The labs must be re-run and probably re-tuned.
+The flight labs were re-run against the new physics on 2026-12-18, with the default drone. No lab that passed before fails outright now, and takeoff is more reliable. The week 4 trajectory lab (w4m3) had a larger orbit error, which was fixed on the lab side by raising its tilt limit. The week 3 altitude-hold lab (w3m2) fails the same way before and after the new physics. The full report is in `docs/lab-regression-2026-12-18.md`.
 
-`send_pcmd` keeps its existing tilt meaning. It was deliberately not changed to the real drone's velocity-setpoint meaning. The lab regression has not been run yet. It is planned once, after all physics phases are approved.
+Not covered yet: the gate labs (w2m4, w2m5 and step 3 of w3m3), which need the drone placed at a gate by hand, and all labs with custom frames.
+
+`send_pcmd` keeps its existing tilt meaning. It was deliberately not changed to the real drone's velocity-setpoint meaning.
 
 Other open items:
 
-- Test a built player on a machine without Python, including Windows Firewall and SmartScreen behaviour.
+- Check how Windows Firewall and SmartScreen treat the bundled `python.exe` in a built player.
 - The PyPI `masscompose` package asks for Python 3.13 or later. The bundled Python 3.13 covers the sim, but the student's own Python 3.9 environment cannot install it.
 
 ## Repository Contents
