@@ -44,7 +44,7 @@ Changes made by this research project, newest first.
   - Takeoff and landing follow real physics. The drone holds its position when you release the sticks.
   - Light frames that used to climb away now hover.
   - The sim warns you if a custom frame would be hard to control.
-  - Takeoff, landing, drag and the warning were approved on 2026-12-25. The labs were re-run on 2026-12-18; see [Labs and Open Items](#labs-and-open-items).
+  - Takeoff, landing, drag and the warning were approved on 2026-12-25. The labs were re-run on 2026-12-18 and 2026-12-25; see [Labs and Open Items](#labs-and-open-items).
 
 - **2026-10-13** - You can import your own `.stl` drone frame and fly it. Enter the material density and the mass and position of each motor, battery and electronics part on one import panel (4 to 12 rows). The sim finds the centre of mass and inertia, swaps in your mesh and moves the propellers to your motor positions. If the import fails, the default drone loads.
   - Save an import as a preset and pick it from a dropdown later.
@@ -258,7 +258,10 @@ Use `-testCategory "!Sweep"` to skip the slow stability sweep.
 
 The flight labs were re-run against the new physics on 2026-12-18, with the default drone. No lab that passed before fails outright now, and takeoff is more reliable. The week 4 trajectory lab (w4m3) had a larger orbit error, which was fixed on the lab side by raising its tilt limit. The week 3 altitude-hold lab (w3m2) fails the same way before and after the new physics. The full report is in `docs/lab-regression-2026-12-18.md`.
 
-Not covered yet: the gate labs (w2m4, w2m5 and step 3 of w3m3), which need the drone placed at a gate by hand, and all labs with custom frames.
+The gate labs (w2m4, w2m5 and w3m3) and all flight labs on two custom frames were run on 2026-12-25 with the v1.1.0 build. The gate labs pass with the default drone, once it is flown to a gate and the lab is started with `NEO_NO_LAUNCH=1`. Both custom frames flew every lab without a crash in flight control. Most labs pass on them; w2m3 and w2m6 give worse results than on the default drone. The full report is in `docs/lab-regression-custom-frames-2026-12-25.md`. Still open:
+
+- Step 3 of w3m3 never locked onto the gate on the asymmetric frame, in 4 runs. The cause is not known.
+- Reading the gates' tags from the camera image is unreliable.
 
 `send_pcmd` keeps its existing tilt meaning. It was deliberately not changed to the real drone's velocity-setpoint meaning.
 
