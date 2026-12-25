@@ -8,6 +8,19 @@ in CLAUDE.md and have not been checked file by file.
 
 ---
 
+## 2026-12-25 — A Python program that disappears no longer breaks the sim or blocks the next one
+
+- **Bug:** `PythonInterface.SendFragmented` read the reply without checking it. `SafeRecieve` returns null after a timeout (it has already logged the error and dropped every script), so a script that closed or hung during `get_color_image` or `get_downward_image` threw a `NullReferenceException` out of `LevelManager.Update`.
+- **Fix:** `SendFragmented` stops when there is no reply. Both callers already end the call when it returns false.
+- **Killed while waiting for START** (release check v1.1.0, bug 2): the script kept its drone, so the next one was refused. When every drone is taken, a connect request now makes the sim check whether each connected script's port is still open, by trying to bind it, and frees the drones of closed ones. Nothing is sent to the scripts, and a second live script is still refused. This works only for scripts on 127.0.0.1. For WSL in NAT mode the sim can't tell, so it still refuses until START is pressed once.
+- **Late replies:** after an error, the next `PythonCall` first empties the sync socket. Otherwise a late `python_send_next` from the dropped script was taken as the next script's first reply, and that script hung. A `python_exit` found there still disconnects its script. The same step discards the connection reset that Windows reports for the error packet sent to a closed script, which used to drop the next script too (also bug 2).
+- **Async (Jupyter) version:** `SendFragmentedAsync` waited forever with no timeout, and took the next packet from any program as the reply. If a notebook closed mid-image, the next script's `connect` was answered with an error. It now waits at most 5 s, for the program it is sending to. Connect requests that arrive meanwhile are dropped, and the Python library repeats them every 0.25 s.
+- `HandleError` also skips the empty slots of scripts that already left (more than one drone), which used to log an extra exception each.
+- **Unchanged:** headers, packet contents and protocol version. If a client closes while the sim is already waiting for its reply, nothing reports it, so the sim still freezes for up to 5 s.
+- **Tests:** new `PythonDisconnectTests.cs` (6 cases: colour and downward image, client closed or silent; async closed or silent). In each, a second client must then connect, and in the sync cases be served. Without the fix all 6 failed: 4 with the `NullReferenceException`, 2 because the next client got an error instead of a connect reply. Without only the socket emptying, the silent colour case failed. With the fix 6 of 6 pass, and so do 5 related tests (the other Python tests, the menu version label, and Build Drone then Begin).
+- **Tests for a killed idle script** (same file, 4 cases): the next script connects directly, or after START was pressed once; a second live script is refused, bound to loopback or to every address as Python does. On `main` both killed cases failed. The mid-image fix alone cured the START case, and the port check the other. All 4 pass now, and the 6 mid-image and 5 related tests were rerun and pass.
+- **Not tested:** the real Python library, WSL (either network mode), more than one drone, the autograder and races, the rest of the PlayMode suite, and a player build.
+
 ## 2026-12-25 — Released v1.1.0 player checked by hand-automation
 
 Full report: `docs/release-check-v1.1.0.md`. No code was changed.
