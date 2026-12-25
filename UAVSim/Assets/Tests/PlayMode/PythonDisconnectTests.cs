@@ -116,6 +116,84 @@ namespace UAVSim.Tests.PlayMode
             }
         }
 
+        /// <summary>
+        /// A script killed while it waits for START must not keep the drone. "START first" lets UAVSim find out by
+        /// calling it, which fails with a connection reset, and sends it an error packet that causes another one.
+        /// </summary>
+        [UnityTest, Category("Python")]
+        public IEnumerator Python_KilledWhileIdle_NextScriptWorks([Values("connect", "START first")] string how)
+        {
+            ClosePythonInterface();
+            yield return Fly(DefaultDrone(), arm: false);
+            object python = PythonOfCurrentLevel();
+            Assert.IsNotNull(python, "LevelManager has no PythonInterface: are UDP ports 5064/5065 in use?\n" + string.Join("\n", errors));
+
+            using (UdpClient killed = NewClient(), next = NewClient())
+            {
+                try
+                {
+                    yield return ConnectScript(killed);
+                    killed.Close();
+                    if (how == "START first")
+                    {
+                        Call(python, "HandleStart");
+                        Assert.IsTrue(errors.Exists(e => e.Contains("from Python")), "the killed script was not reported");
+                        Assert.IsEmpty((bool[])Get(python, "ConnectedPrograms"), "the killed script is still connected");
+                        yield return null; // LevelManager.Update handles the disconnect
+                        errors.Clear();
+                    }
+
+                    yield return ConnectScript(next);
+                    for (int call = 0; call < 2; call++)
+                    {
+                        Task<byte[]> script = Task.Run(() => AskPosition(next));
+                        Call(python, "HandleUpdate");
+                        Assert.IsTrue(script.Wait(6000), "the next script did not finish");
+                        Assert.AreEqual(12, script.Result.Length, "the next script's reply");
+                    }
+                    Assert.AreEqual(new[] { true }, (bool[])Get(python, "ConnectedPrograms"), "the next script was dropped");
+                    Assert.IsEmpty(errors, string.Join("\n", errors));
+                }
+                finally
+                {
+                    ClosePythonInterface();
+                }
+            }
+        }
+
+        /// <param name="address">Python binds its socket to every address; the other clients here bind to loopback.</param>
+        [UnityTest, Category("Python")]
+        public IEnumerator Python_SecondLiveScript_IsRefused([Values("127.0.0.1", "0.0.0.0")] string address)
+        {
+            ClosePythonInterface();
+            yield return Fly(DefaultDrone(), arm: false);
+            object python = PythonOfCurrentLevel();
+            Assert.IsNotNull(python, "LevelManager has no PythonInterface: are UDP ports 5064/5065 in use?\n" + string.Join("\n", errors));
+
+            using (UdpClient first = new UdpClient(new IPEndPoint(IPAddress.Parse(address), 0)), second = NewClient())
+            {
+                try
+                {
+                    first.Client.ReceiveTimeout = 5000;
+                    yield return ConnectScript(first);
+                    second.Send(new[] { ConnectHeader, ProtocolVersion }, 2, new IPEndPoint(IPAddress.Loopback, AsyncPort));
+                    yield return WaitForPacket(second, "no reply to the second script");
+                    var from = new IPEndPoint(IPAddress.Any, 0);
+                    Assert.AreEqual(new byte[] { 0, 3 }, second.Receive(ref from), "expected error, no_free_car");
+
+                    Task<byte[]> script = Task.Run(() => AskPosition(first));
+                    Call(python, "HandleUpdate");
+                    Assert.IsTrue(script.Wait(6000), "the first script did not finish");
+                    Assert.AreEqual(12, script.Result.Length, "the first script's reply");
+                    Assert.AreEqual(new[] { true }, (bool[])Get(python, "ConnectedPrograms"));
+                }
+                finally
+                {
+                    ClosePythonInterface();
+                }
+            }
+        }
+
         private static UdpClient NewClient()
         {
             var client = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
