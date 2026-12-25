@@ -457,6 +457,12 @@ public class LevelManager : MonoBehaviour
     private bool wasConnectedProgramsChanged;
 
     /// <summary>
+    /// True if the next Update should start the user program, for autograder trials which start automatically.
+    /// The drones spawned in Start have not run their own Start yet, and Flight.Start would cancel a takeoff.
+    /// </summary>
+    private bool isStartPending;
+
+    /// <summary>
     /// The fixed camera(s) which capture the race.
     /// </summary>
     /// <remarks>These cameras are children of the LevelManager game object.</remarks>
@@ -542,7 +548,7 @@ public class LevelManager : MonoBehaviour
                 {
                     this.pythonInterface = LevelManager.cachedPythonInterface;
                     this.screenManager.UpdateConnectedPrograms(this.pythonInterface.ConnectedPrograms);
-                    this.HandleStart();
+                    this.isStartPending = true;
                 }
                 break;
 
@@ -581,6 +587,12 @@ public class LevelManager : MonoBehaviour
 
     private void Update()
     {
+        if (this.isStartPending)
+        {
+            this.isStartPending = false;
+            this.HandleStart();
+        }
+
         this.ApplyFlightMode();
 
         switch (this.simulationMode)
