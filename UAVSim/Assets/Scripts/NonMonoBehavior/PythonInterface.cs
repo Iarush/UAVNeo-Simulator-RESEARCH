@@ -232,6 +232,11 @@ public class PythonInterface
         IPEndPoint endPoint = new IPEndPoint(remoteEndPoint.Address, remoteEndPoint.Port);
         int index = -1;
 
+        if (this.pythonEndPoints.Count >= LevelManager.NumPlayers && !this.pythonEndPoints.Contains(null))
+        {
+            this.RemoveClosedClients();
+        }
+
         // Replace the first null end point, if any exist
         for (int i = 0; i < this.pythonEndPoints.Count; i++)
         {
@@ -260,6 +265,49 @@ public class PythonInterface
         
         LevelManager.UpdateConnectedPrograms();
         return index;
+    }
+
+    /// <summary>
+    /// Disconnects scripts on this computer which closed without telling UAVSim (killed or crashed), so that they
+    /// do not keep their drones. A script which is not running yet gets no messages, so nothing else notices.
+    /// </summary>
+    private void RemoveClosedClients()
+    {
+        foreach (IPEndPoint endPoint in this.pythonEndPoints.ToArray())
+        {
+            if (endPoint != null && PythonInterface.IsPortClosed(endPoint))
+            {
+                Debug.LogWarning($"The Python script on port [{endPoint.Port}] closed without disconnecting. Freeing its drone.");
+                this.RemoveSyncClient(endPoint.Port);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Checks whether a script's port is closed, without sending the script anything.
+    /// </summary>
+    /// <returns>True only if the port is certainly closed: false for other computers, including WSL in NAT mode.</returns>
+    private static bool IsPortClosed(IPEndPoint endPoint)
+    {
+        if (!IPAddress.IsLoopback(endPoint.Address))
+        {
+            return false;
+        }
+
+        try
+        {
+            // Exclusive use on every address fails if any socket has the port, whichever address it is bound to
+            using (Socket socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
+            {
+                socket.ExclusiveAddressUse = true;
+                socket.Bind(new IPEndPoint(IPAddress.Any, endPoint.Port));
+            }
+            return true;
+        }
+        catch (SocketException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
@@ -580,8 +628,9 @@ public class PythonInterface
     }
 
     /// <summary>
-    /// Empties the sync socket after an error, so that a late reply from a dropped script is not mistaken for a
-    /// reply from the next one.
+    /// Empties the sync socket after an error, so that nothing left over from a dropped script affects the next one:
+    /// a late reply would be mistaken for the next script's, and Windows reports the error packet sent to a closed
+    /// script as a ConnectionReset on a later Receive.
     /// </summary>
     private void DiscardStalePackets()
     {
@@ -599,7 +648,7 @@ public class PythonInterface
             }
             catch (SocketException e) when (e.SocketErrorCode == SocketError.ConnectionReset)
             {
-                // Some platforms report a send to a closed port this way, here the error packet sent to the dropped script
+                // From the error packet sent to a script which had closed
             }
         }
     }
