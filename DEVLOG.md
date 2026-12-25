@@ -8,6 +8,19 @@ in CLAUDE.md and have not been checked file by file.
 
 ---
 
+## 2026-12-25 — README brought up to date; agent instructions committed
+
+- **`README.md` status lines corrected** against the code and this log:
+  - The "mesh is mirrored" limit is gone (fixed 2026-12-16).
+  - The labs are described as re-run on 2026-12-18, with the gate labs and custom frames still not covered.
+  - The physics work is in `main`, in phases 0 to 6.
+  - Keyboard takeoff is 3 m; Python takeoff is 1 m.
+  - The roll and pitch attitude gains are the real drone's 6.5, not PX4 stock.
+  - The built-player notes include the owner's checks of 2026-12-15 and 2026-12-17. Firewall and SmartScreen stay open.
+- **Unchanged:** phases 4 and 5 still say "awaiting owner approval"; only the owner can change that.
+- **Committed with it:** the agent-instruction rewrite described in the 2026-12-21 entry.
+- **Not tested:** docs only. No code changed and Unity was not run.
+
 ## 2026-12-25 — v1.1.0 release check: full test suite, Windows build, takeoff in the built app
 
 - **Tests:** all 92 PlayMode tests passed on `e0eb96d` with no reruns (22 before that commit on the same code, 70 after it), including `Baseline` and `Sweep`.
@@ -28,6 +41,15 @@ in CLAUDE.md and have not been checked file by file.
 
 - **`BuildDrone_WarnsForOutOfBandEstimate` was stale.** Since `f695525` Build Drone computes in the background, and the test read the status at once, so it only saw "Computing mass properties...". It now starts the service, waits for each build (30 s limit), and also fails if the cube build fails. Its unfinished build had also made `Drag_ScalesWithArea` fail when it ran next. Test code only.
 - **Run:** all 91 PlayMode tests have passed, in 20 batches (Unity CLI, one at a time), including `Baseline` and `Sweep`. `Drag_ScalesWithArea`, `PosCtl_FullStickSpeed(1.0)` and `PosCtl_ReleaseBrakesAndHolds` needed a rerun: the first for the reason above, the other two after 15-minute timeouts, apparently because the computer slept.
+
+## 2026-12-21 — Agent instructions rewritten for Claude Opus 5.6
+
+- **`CLAUDE.md` cut from 62 KB to about 7 KB.** It loaded in full every session and was mostly history. It now holds the goal, constraints, coordinate rule, file map, test command and open items. The previous version is at `a2fbbb6` (`git show a2fbbb6:CLAUDE.md`).
+- **Detail moved to `.claude/rules/`**, in five files that load when a matching file is opened: `custom-frame-import`, `flight-model`, `import-panel`, `mass-service`, `playmode-tests`.
+- **Stale statements dropped or corrected:** "no `.py` files exist in this repository", the lab regression "not run yet", line numbers from before 2026-12-15, the finished to-do list, and leftover `TestSetup` scene copies.
+- **The approval rule for `Flight.cs` is now written in `CLAUDE.md`.** The specs already cited it as a CLAUDE.md rule, but it was not stated there.
+- **graphify:** `UAVSim/CLAUDE.md` now applies only when the graph exists. `UAVSim/.claude/CLAUDE.md` was removed because it only repeated the skill's own trigger.
+- **Checked:** the identifiers, paths and rule globs named in the new files were searched for in the repo. **Not tested:** how sessions behave with the new files. No code changed.
 
 ## 2026-12-21 — Version 1.1.0: get_position and the menu version label
 
