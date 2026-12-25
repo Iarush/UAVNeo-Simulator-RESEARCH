@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **The main menu shows the real version.** The label is set at start from `bundleVersion` in the project settings, instead of fixed text. The version is 1.1.0, not 1.0.1, because upstream's 1.0.1 has different content.
 
+### Fixed
+- **`takeoff()` in a script's `start()` climbs to 1 m in Exploration mode.** It used the keyboard launch height of 3 m, because `start()` ran before the drone switched to script flight.
+
 ## [1.0.0] - 2026-06-27
 
 First standalone release of the UAV/drone simulator. Replaces the inherited
