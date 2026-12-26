@@ -1,6 +1,6 @@
 # Real Flight Physics: Spec
 
-Status: **approved scope, not started.** Written 2026-10-19 after an interview with the project owner.
+Status: **built, all phases approved** (phases 4 and 5 on 2026-12-25). Written 2026-10-19 after an interview with the project owner.
 Every `Flight.cs` change in this spec still needs the owner's approval before it is applied (CLAUDE.md rule).
 
 ## 1. Goal

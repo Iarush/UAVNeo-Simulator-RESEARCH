@@ -8,6 +8,94 @@ in CLAUDE.md and have not been checked file by file.
 
 ---
 
+## 2026-12-25 — Integration of PRs #4, #5, #6, #7, #9, #10 and #11, tested together
+
+- **Merged** into `integrate/post-v1.1.0` with one merge commit each. The draft indicator PR (#8) is not included.
+- **Conflicts:** `DEVLOG.md` (every entry kept) and `LevelManager.cs`, which keeps both delayed starts.
+- **How the two starts work together:** `-uavsim-autostart` fires only when a program connects, so it starts trial 1. Later trials reuse that connection and are started by the autograder's own flag. If both were ever set, the second start does nothing because the program is already running. `Autograder_TakeoffInStart_WorksInTrial2` now runs with and without autostart and checks that `start()` runs exactly once per trial.
+- **Docs:** `CLAUDE.md` drops the two open items settled by #5 and #7 and gives the new lab status. `.claude/rules/playmode-tests.md` says not to run import tests before Python tests in one batch. Physics phases 4 and 5 are marked approved (2026-12-25).
+- **Tests:** all 116 PlayMode test cases pass (88 test methods, `Sweep` and `Baseline` included), in 25 batches. 114 passed the first time. `TiltLimit_AllPaths` and `StabilityBand_Sweep` hit the 15-minute test timeout because the PC went to sleep during them (17:34–18:31 and 18:37–21:33 in the Windows log); rerun awake, they passed in 90 s and 274 s. The sweep's stable range still fits the limits in `flight-sim.json`. #11 and the later edits are docs only, so nothing was rerun for them.
+- **Not tested:** the real Python library, WSL, more than one drone, races, and a player build of the merged code.
+
+## 2026-12-25 — Labs on custom frames, and the gate labs, on the v1.1.0 build
+
+- **What:** ran what the 12-18 regression left out: w2m4, w2m5 and w3m3 step 3 with the default drone, and every flight lab with the 100 mm cube and an asymmetric 7-node frame. Labs at `3ccb150` (`_SIM_TILT_LIMIT` 0.75), unmodified. Report: `docs/lab-regression-custom-frames-2026-12-25.md`.
+- **Gate labs:** pass 2/2 with the default drone, but only when started with `NEO_NO_LAUNCH=1`. Following the READMEs, the lab `Launcher` hangs because the drone is already flying.
+- **Custom frames:** both pass 10 of 14 labs outright, with no crash in flight control or stability warning. w3m2 stalls at 0.75 m on every drone, as before.
+- **Differences:** the asymmetric frame never locked onto the gate in w3m3 step 3 (0/4, cause not established) and stops short of the line in w2m3 (0/2; cube 1/2). w2m6 step 1 prints zero flow on both custom frames.
+- **w4m3:** orbit error 0.11–0.37 m on a clear floor for all three drones. In Drone World it can hit a gate (1.60 m in one default run).
+- **No code changed.** Lab and sim problems are listed in the report, not fixed.
+
+## 2026-12-25 — takeoff() in start() works in every autograder trial
+
+- **Bug** (release check v1.1.0, bug 1): from trial 2 on, `LevelManager.Start` ran the script's `start()` before the new drone's `Flight.Start`, which then reset `TargetAltitude` to the ground and cancelled the takeoff.
+- **Fix:** `LevelManager` holds the automatic start until its first `Update`. By then the drone has run its own `Start`. `Flight.cs` is unchanged. Trial 1 waits for the START button and never had the problem.
+- **Timing:** `start()` and the first `update()` still run in the same frame, and the trial clock still starts 0.0000 s after the level loads, with and without the fix. The only shift is that physics steps falling between `Start` and `Update` in that first frame now run before `start()` instead of after it. Scoring code is untouched.
+- **Test:** new `AutograderTakeoffTests.cs` plays Lab A with a loopback client that takes off in `start()`, and ends trial 1 through `AutograderManager.FinishLevel`. Trial 2 reached 0.032 m without the fix and 0.956 m with it (trial 1: 0.958 m both times). With the fix 5 of 5 tests in the batch pass: this one, the three other Python tests and the menu version label.
+- **Not tested:** trials 3 and up, Labs B to E, the real Python library, a trial ended by its time limit or its goal, the rest of the PlayMode suite, and a player build.
+
+## 2026-12-25 — Launch options from upstream v1.0.1
+
+- **Ported** from MITUavNeo/UAVNeo-Simulator `2f994ee`: `LaunchOptions.cs`, `RunDiagnostics.cs` and their wiring in `MainMenu`, `LevelManager` and `SavedDataManager`. Options: `-uavsim-level`, `-uavsim-mode`, `-uavsim-autostart`, `-uavsim-timescale`, `-uavsim-data-dir`, `-uavsim-diagnostics`, `-uavsim-screenshot-interval`. Documented in `README.md`, "Launch Options".
+- **Not brought over:** upstream's flight code, version number, Mini Grand Prix, finish-line rule, and the `OnDestroy` that releases the UDP ports.
+- **Differences from upstream:**
+  - Autostart waits one frame after a program connects. The async thread reports the connection before it sends the connect reply, and the Python library closes if `unity_start` arrives first.
+  - `-uavsim-level` applies the saved tuning sliders, as Begin does. A mode the level doesn't have logs an error and stays on the menu; upstream would load scene 0 or an unraceable level.
+  - An unknown `-uavsim-mode` logs an error.
+- **No options:** nothing changes. The scene choice in `MainMenu.BeginSimulation` moved into `GetBuildIndex`, which `LoadLevel` shares, with the same rules. `Flight.cs`, `PythonInterface.cs` and the protocol are untouched.
+- **Tests:** new `LaunchOptionsTests.cs`, 10 of 10 pass: parsing, unique level ids, no options stays on the menu, a level loads once and then shows in the menu, autograder mode, two bad requests, autostart on and off with a loopback client (the connect reply must come first), and data folder + diagnostics + time scale. 5 of 5 related tests pass (the other Python tests, the menu version label, and Build Drone then Begin).
+- **Not tested:** the built player with a real command line (the tests fill in the parsed options), the real Python library, screenshots, race mode (no level is raceable now), and the rest of the PlayMode suite.
+
+## 2026-12-25 — Import panel status text: density and long errors
+
+- **Stale density message** (release check v1.1.0, bug 5): "enter a positive density" stayed after a density was typed. `ImportPageUI` now updates the message as the density changes, but only while the message is about the picked STL or the density.
+- **Long build errors over the table header** (bug 4): the panel now names the STL by its file name where the service gives its full path, and the status text shrinks (13 down to 8 px) to stay inside its box. The Console line keeps the full reason with the full path. Script only; no scene or prefab edits.
+- **Tests:** two new tests in `CustomFrameImportTests.cs`, on the real panel and service. Both fail without the fix and pass with it. For a bad STL in a long path the status was 74.3 px tall in its 32 px box; now it is 31.9 px, at font size 9.35, with nothing cut off. 4 of 4 related tests pass: Build Drone then Begin, changing the density after a build, reopening the panel during a 1M-triangle build, and the menu version label.
+- **Not tested:** the look on a real screen, errors longer than the bad-STL one, the other PlayMode tests, and a player build.
+
+## 2026-12-25 — A Python program that disappears no longer breaks the sim or blocks the next one
+
+- **Bug:** `PythonInterface.SendFragmented` read the reply without checking it. `SafeRecieve` returns null after a timeout (it has already logged the error and dropped every script), so a script that closed or hung during `get_color_image` or `get_downward_image` threw a `NullReferenceException` out of `LevelManager.Update`.
+- **Fix:** `SendFragmented` stops when there is no reply. Both callers already end the call when it returns false.
+- **Killed while waiting for START** (release check v1.1.0, bug 2): the script kept its drone, so the next one was refused. When every drone is taken, a connect request now makes the sim check whether each connected script's port is still open, by trying to bind it, and frees the drones of closed ones. Nothing is sent to the scripts, and a second live script is still refused. This works only for scripts on 127.0.0.1. For WSL in NAT mode the sim can't tell, so it still refuses until START is pressed once.
+- **Late replies:** after an error, the next `PythonCall` first empties the sync socket. Otherwise a late `python_send_next` from the dropped script was taken as the next script's first reply, and that script hung. A `python_exit` found there still disconnects its script. The same step discards the connection reset that Windows reports for the error packet sent to a closed script, which used to drop the next script too (also bug 2).
+- **Async (Jupyter) version:** `SendFragmentedAsync` waited forever with no timeout, and took the next packet from any program as the reply. If a notebook closed mid-image, the next script's `connect` was answered with an error. It now waits at most 5 s, for the program it is sending to. Connect requests that arrive meanwhile are dropped, and the Python library repeats them every 0.25 s.
+- `HandleError` also skips the empty slots of scripts that already left (more than one drone), which used to log an extra exception each.
+- **Unchanged:** headers, packet contents and protocol version. If a client closes while the sim is already waiting for its reply, nothing reports it, so the sim still freezes for up to 5 s.
+- **Tests:** new `PythonDisconnectTests.cs` (6 cases: colour and downward image, client closed or silent; async closed or silent). In each, a second client must then connect, and in the sync cases be served. Without the fix all 6 failed: 4 with the `NullReferenceException`, 2 because the next client got an error instead of a connect reply. Without only the socket emptying, the silent colour case failed. With the fix 6 of 6 pass, and so do 5 related tests (the other Python tests, the menu version label, and Build Drone then Begin).
+- **Tests for a killed idle script** (same file, 4 cases): the next script connects directly, or after START was pressed once; a second live script is refused, bound to loopback or to every address as Python does. On `main` both killed cases failed. The mid-image fix alone cured the START case, and the port check the other. All 4 pass now, and the 6 mid-image and 5 related tests were rerun and pass.
+- **Not tested:** the real Python library, WSL (either network mode), more than one drone, the autograder and races, the rest of the PlayMode suite, and a player build.
+
+## 2026-12-25 — Released v1.1.0 player checked by hand-automation
+
+Full report: `docs/release-check-v1.1.0.md`. No code was changed.
+
+- **Build:** the player tested matches `origin/windows` `ee4e1f4` and the published v1.1.0 zip.
+- **Passed:** the import panel (two custom frames flown; a bad STL and an invalid layout refused with a reason), keyboard takeoff to 3 m, hold and landing, the README visual check, one lab from Windows Python and one from the WSL student venv.
+- **Failed:** the autograder. It loads, scores and ends properly, but from trial 2 on a `takeoff()` in `start()` leaves the drone on the pad. `start()` runs before `Flight.Start`, which then resets the target altitude. Not fixed.
+- **Also found, not fixed:** a killed Python program keeps the drone's slot and breaks the next connection; a Windows script started before a level is loaded crashes; two cosmetic faults on the import panel.
+- **Not judged:** races (no level in v1.1.0 offers Race mode), and the first-run firewall and SmartScreen prompts, which need a clean machine.
+
+## 2026-12-25 — README brought up to date; agent instructions committed
+
+- **`README.md` status lines corrected** against the code and this log:
+  - The "mesh is mirrored" limit is gone (fixed 2026-12-16).
+  - The labs are described as re-run on 2026-12-18, with the gate labs and custom frames still not covered.
+  - The physics work is in `main`, in phases 0 to 6.
+  - Keyboard takeoff is 3 m; Python takeoff is 1 m.
+  - The roll and pitch attitude gains are the real drone's 6.5, not PX4 stock.
+  - The built-player notes include the owner's checks of 2026-12-15 and 2026-12-17. Firewall and SmartScreen stay open.
+- **README reference sections corrected:**
+  - The Python sample used the racecar API; it now uses `drone_core`, `drone.flight` and `set_start_update`. Checked against the student copy of the library.
+  - Repository Contents matches the folders in `UAVSim/Assets/`, and the two `./Assets/...` links point into `UAVSim/`.
+  - The Unity project to open is `UAVSim`, not the repository root.
+  - `build-mass-service.ps1` needs `-BuildPython`.
+  - Manual launch is the `L` key, not controller button A.
+- **`CHANGELOG.md`:** the Windows build entry now gives the date and commit of each build.
+- **Unchanged:** phases 4 and 5 still say "awaiting owner approval"; only the owner can change that. (Approved later the same day; see the integration entry.)
+- **Committed with it:** the agent-instruction rewrite described in the 2026-12-21 entry.
+- **Not tested:** docs only. No code changed and Unity was not run. The Python sample was loaded against the library with `go()` stubbed out, not flown.
+
 ## 2026-12-25 — v1.1.0 release check: full test suite, Windows build, takeoff in the built app
 
 - **Tests:** all 92 PlayMode tests passed on `e0eb96d` with no reruns (22 before that commit on the same code, 70 after it), including `Baseline` and `Sweep`.
@@ -28,6 +116,15 @@ in CLAUDE.md and have not been checked file by file.
 
 - **`BuildDrone_WarnsForOutOfBandEstimate` was stale.** Since `f695525` Build Drone computes in the background, and the test read the status at once, so it only saw "Computing mass properties...". It now starts the service, waits for each build (30 s limit), and also fails if the cube build fails. Its unfinished build had also made `Drag_ScalesWithArea` fail when it ran next. Test code only.
 - **Run:** all 91 PlayMode tests have passed, in 20 batches (Unity CLI, one at a time), including `Baseline` and `Sweep`. `Drag_ScalesWithArea`, `PosCtl_FullStickSpeed(1.0)` and `PosCtl_ReleaseBrakesAndHolds` needed a rerun: the first for the reason above, the other two after 15-minute timeouts, apparently because the computer slept.
+
+## 2026-12-21 — Agent instructions rewritten for Claude Opus 5.6
+
+- **`CLAUDE.md` cut from 62 KB to about 7 KB.** It loaded in full every session and was mostly history. It now holds the goal, constraints, coordinate rule, file map, test command and open items. The previous version is at `a2fbbb6` (`git show a2fbbb6:CLAUDE.md`).
+- **Detail moved to `.claude/rules/`**, in five files that load when a matching file is opened: `custom-frame-import`, `flight-model`, `import-panel`, `mass-service`, `playmode-tests`.
+- **Stale statements dropped or corrected:** "no `.py` files exist in this repository", the lab regression "not run yet", line numbers from before 2026-12-15, the finished to-do list, and leftover `TestSetup` scene copies.
+- **The approval rule for `Flight.cs` is now written in `CLAUDE.md`.** The specs already cited it as a CLAUDE.md rule, but it was not stated there.
+- **graphify:** `UAVSim/CLAUDE.md` now applies only when the graph exists. `UAVSim/.claude/CLAUDE.md` was removed because it only repeated the skill's own trigger.
+- **Checked:** the identifiers, paths and rule globs named in the new files were searched for in the repo. **Not tested:** how sessions behave with the new files. No code changed.
 
 ## 2026-12-21 — Version 1.1.0: get_position and the menu version label
 
@@ -464,7 +561,7 @@ tests, started with a PID kept, and checked for at least 4500 MB free.
 
 ## 2026-10-20 — Real flight physics, phase 5 (frame-scaled drag, stability warnings)
 
-Spec: `.plans/real-flight-physics-spec.md` §4.2 item 6 and §4.7. Awaiting owner approval; not committed.
+Spec: `.plans/real-flight-physics-spec.md` §4.2 item 6 and §4.7. Approved 2026-12-25.
 
 - **Drag** (`Flight.ConfigureDrag`, `Flight.DragForce`): quadratic per body axis,
   `F = -½·ρ·Cd·A_axis·|v|·v`, ρ 1.225, `dragCd` 1.0, `A = projected bounds area × dragFillFactor` (0.5).
@@ -505,7 +602,7 @@ Spec: `.plans/real-flight-physics-spec.md` §4.2 item 6 and §4.7. Awaiting owne
 
 ## 2026-10-20 — Real flight physics, phase 4 (physics takeoff and landing, ground contact)
 
-Spec: `.plans/real-flight-physics-spec.md` §4.5, §4.2 item 7. Not committed; waiting for owner approval.
+Spec: `.plans/real-flight-physics-spec.md` §4.5, §4.2 item 7. Approved 2026-12-25.
 
 **Changed (`Flight.cs`):**
 - Takeoff: the kinematic launch (`KinematicLaunchStep`, `rBody.Move`, the velocity and rotation writes in
