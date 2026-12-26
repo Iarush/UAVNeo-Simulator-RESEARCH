@@ -8,6 +8,15 @@ in CLAUDE.md and have not been checked file by file.
 
 ---
 
+## 2026-12-25 — Integration of PRs #4, #5, #6, #7, #9, #10 and #11, tested together
+
+- **Merged** into `integrate/post-v1.1.0` with one merge commit each. The draft indicator PR (#8) is not included.
+- **Conflicts:** `DEVLOG.md` (every entry kept) and `LevelManager.cs`, which keeps both delayed starts.
+- **How the two starts work together:** `-uavsim-autostart` fires only when a program connects, so it starts trial 1. Later trials reuse that connection and are started by the autograder's own flag. If both were ever set, the second start does nothing because the program is already running. `Autograder_TakeoffInStart_WorksInTrial2` now runs with and without autostart and checks that `start()` runs exactly once per trial.
+- **Docs:** `CLAUDE.md` drops the two open items settled by #5 and #7 and gives the new lab status. `.claude/rules/playmode-tests.md` says not to run import tests before Python tests in one batch. Physics phases 4 and 5 are marked approved (2026-12-25).
+- **Tests:** all 116 PlayMode test cases pass (88 test methods, `Sweep` and `Baseline` included), in 25 batches. 114 passed the first time. `TiltLimit_AllPaths` and `StabilityBand_Sweep` hit the 15-minute test timeout because the PC went to sleep during them (17:34–18:31 and 18:37–21:33 in the Windows log); rerun awake, they passed in 90 s and 274 s. The sweep's stable range still fits the limits in `flight-sim.json`. #11 and the later edits are docs only, so nothing was rerun for them.
+- **Not tested:** the real Python library, WSL, more than one drone, races, and a player build of the merged code.
+
 ## 2026-12-25 — Labs on custom frames, and the gate labs, on the v1.1.0 build
 
 - **What:** ran what the 12-18 regression left out: w2m4, w2m5 and w3m3 step 3 with the default drone, and every flight lab with the 100 mm cube and an asymmetric 7-node frame. Labs at `3ccb150` (`_SIM_TILT_LIMIT` 0.75), unmodified. Report: `docs/lab-regression-custom-frames-2026-12-25.md`.
