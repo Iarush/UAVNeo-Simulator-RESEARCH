@@ -40,6 +40,9 @@ public class ImportPageUI : MonoBehaviour
     // label carries placeholder text ("File Path: ...") that would otherwise read as a valid
     // selection during confirm-time validation.
     private string selectedPath;
+    // What the panel shows and a preset records: the file the student picked. Differs from selectedPath only when a
+    // preset was loaded from its stored copy.
+    private string originalPath;
 
     // statusText carries two things: the page's own message, and a second line with the mass
     // service state. Both are kept here and recombined by SetStatus/RefreshStatus so neither
@@ -103,19 +106,28 @@ public class ImportPageUI : MonoBehaviour
         // Restored from the statics only when this panel has no path of its own yet (first open,
         // or after the scene reloads on return from flight), so Back and reopen keeps whatever the
         // panel showed - including a path filled from a preset but not yet built.
+        // Presets are re-read on every open, so the list always matches the file.
+        RefreshPresetDropdown(selectedPresetName);
         if (selectedPath == null && !string.IsNullOrEmpty(CustomFrameLoader.SelectedSTLPath))
-            selectedPath = CustomFrameLoader.SelectedSTLPath;
-
-        if (selectedPathText != null)
-            selectedPathText.text = selectedPath == null ? NoPathLabel : $"File Path: {selectedPath}";
+        {
+            string built = CustomFrameLoader.SelectedSTLPath;
+            SetPath(built, presets.Find(p => DronePresetStore.IsCopyOf(p, built))?.stlPath ?? built);
+        }
+        else
+            SetPath(selectedPath, originalPath);
 
         if (buildJob != null)
             SetStatus(ComputingMessage);
         else
             ShowSelection();
+    }
 
-        // Re-read on every open, so the list always matches the file.
-        RefreshPresetDropdown(selectedPresetName);
+    private void SetPath(string path, string original)
+    {
+        selectedPath = path;
+        originalPath = original;
+        if (selectedPathText != null)
+            selectedPathText.text = path == null ? NoPathLabel : $"File Path: {original}";
     }
 
     private void Update()
@@ -154,8 +166,7 @@ public class ImportPageUI : MonoBehaviour
         }
 
         string path = paths[0];
-        selectedPath = path;
-        selectedPathText.text = $"File Path: {path}";
+        SetPath(path, path);
         CustomFrameLoader.SelectedSTLPath = path;
 
         // Node positions belong to the STL they were placed against, and SelectedNodes is a
@@ -191,7 +202,7 @@ public class ImportPageUI : MonoBehaviour
 
         if (!File.Exists(selectedPath))
         {
-            SetStatus($"{Path.GetFileName(selectedPath)} was not found - browse to it again.");
+            SetStatus($"{Path.GetFileName(originalPath)} was not found - browse to it again.");
             return;
         }
 
@@ -218,7 +229,7 @@ public class ImportPageUI : MonoBehaviour
 
         if (!CustomFrameLoader.BuildKey.TryCreate(selectedPath, density, nodes, out CustomFrameLoader.BuildKey key))
         {
-            SetStatus($"{Path.GetFileName(selectedPath)} could not be read - browse to it again.");
+            SetStatus($"{Path.GetFileName(originalPath)} could not be read - browse to it again.");
             return;
         }
 
@@ -334,19 +345,17 @@ public class ImportPageUI : MonoBehaviour
         }
 
         selectedPresetName = preset.name;
-        selectedPath = preset.stlPath;
-        if (selectedPathText != null)
-            selectedPathText.text = $"File Path: {selectedPath}";
+        SetPath(DronePresetStore.ResolveStl(preset), preset.stlPath);
         if (densityInput != null)
             densityInput.text = preset.density.ToString("R", CultureInfo.InvariantCulture);
         if (presetNameInput != null)
             presetNameInput.text = preset.name;
 
-        // The STL path is absolute, so a moved or renamed file is expected: say so here rather
-        // than only when Build Drone is pressed.
+        // Presets without a stored copy break when the original is moved or renamed: say so here
+        // rather than only when Build Drone is pressed.
         SetStatus(File.Exists(selectedPath)
             ? $"Loaded preset '{preset.name}' - press Build Drone to use it."
-            : $"Preset '{preset.name}': {Path.GetFileName(selectedPath)} was not found. Browse to it, then save the preset again.");
+            : $"Preset '{preset.name}': {Path.GetFileName(originalPath)} was not found. Browse to it, then save the preset again.");
     }
 
     /// <summary>
@@ -376,7 +385,7 @@ public class ImportPageUI : MonoBehaviour
 
         if (!File.Exists(selectedPath))
         {
-            SetStatus($"{Path.GetFileName(selectedPath)} was not found - browse to it again before saving.");
+            SetStatus($"{Path.GetFileName(originalPath)} was not found - browse to it again before saving.");
             return;
         }
 
@@ -403,7 +412,7 @@ public class ImportPageUI : MonoBehaviour
         var preset = new DronePreset
         {
             name = presetName,
-            stlPath = selectedPath,
+            stlPath = originalPath,
             density = density
         };
         foreach (CustomFrameLoader.NodeData node in nodes)
@@ -418,7 +427,9 @@ public class ImportPageUI : MonoBehaviour
             });
         }
 
-        if (!DronePresetStore.Save(preset, out bool replaced, out string error))
+        // Building and flying read the STL by path, so a copy that a build uses must outlive this save.
+        string[] inUse = { selectedPath, CustomFrameLoader.SelectedSTLPath, buildJob?.path };
+        if (!DronePresetStore.Save(preset, selectedPath, inUse, out bool replaced, out string copyError, out string error))
         {
             SetStatus($"Could not save the preset: {error}");
             return;
@@ -426,9 +437,9 @@ public class ImportPageUI : MonoBehaviour
 
         selectedPresetName = preset.name;
         RefreshPresetDropdown(selectedPresetName);
-        SetStatus(replaced
-            ? $"Updated preset '{preset.name}' ({nodes.Count} nodes)."
-            : $"Saved preset '{preset.name}' ({nodes.Count} nodes).");
+        SetStatus($"{(replaced ? "Updated" : "Saved")} preset '{preset.name}' ({nodes.Count} nodes)" + (copyError.Length == 0
+            ? "."
+            : $", but its STL could not be copied, so it needs the original file to stay where it is: {copyError}"));
     }
 
     /// <summary>
@@ -463,7 +474,7 @@ public class ImportPageUI : MonoBehaviour
     /// <summary>Shows the picked STL and whether the density is usable, and keeps that current as it is typed.</summary>
     private void ShowSelection()
     {
-        SetStatus(selectedPath == null ? string.Empty : DescribeSelection(selectedPath));
+        SetStatus(selectedPath == null ? string.Empty : DescribeSelection(originalPath));
         messageShowsDensity = selectedPath != null;
     }
 

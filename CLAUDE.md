@@ -67,5 +67,4 @@ After changing the drone prefab, flight code or the import, the drone also needs
 
 - **Labs:** the regression runs are in `docs/lab-regression-2026-12-18.md` (default drone) and `docs/lab-regression-custom-frames-2026-12-25.md` (gate labs and custom frames). Still open: w3m3 step 3 never locks onto the gate on the asymmetric frame (cause unknown), and gate tag decoding is unreliable.
 - **Windows Firewall and SmartScreen** behaviour with the bundled `python.exe` is not verified.
-- **Preset STL paths are absolute**, so moving the `.stl` breaks the preset. Storing a copy beside the preset file is undecided.
 - **Optional:** a "custom drone armed" indicator with a Clear button on the main menu.

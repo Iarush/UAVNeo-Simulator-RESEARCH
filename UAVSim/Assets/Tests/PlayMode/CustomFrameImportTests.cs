@@ -26,7 +26,7 @@ namespace UAVSim.Tests.PlayMode
     /// reached by name. tools/test-data/cube100.stl is only read.
     /// </summary>
     [Category("Import")]
-    public class CustomFrameImportTests
+    public partial class CustomFrameImportTests
     {
         private const int ServicePort = 5070;
         private const string CacheLine = "[CustomFrameLoader] Using mass properties computed at Build Drone.";
@@ -77,6 +77,7 @@ namespace UAVSim.Tests.PlayMode
             nodes.Clear();
             foreach (object n in savedNodes) nodes.Add(n);
             loader.GetMethod("ClearBuildCache", BindingFlags.Public | BindingFlags.Static).Invoke(null, null);
+            SetStatic(GameType("DronePresetStore"), "DataDirectoryOverride", null);
             if (tempDir != null && Directory.Exists(tempDir))
             {
                 try { Directory.Delete(tempDir, true); } catch (IOException) { }
@@ -508,26 +509,10 @@ namespace UAVSim.Tests.PlayMode
         /// <summary>Loads the menu, opens the import panel and fills in the path, density and cube nodes.</summary>
         private IEnumerator OpenPanel(string stl, string density, Action<Component> opened)
         {
-            // Set here, in the test body: the framework resets it per test, after [SetUp]. Loading
-            // the flight scene a second time in one run logs a PythonInterface port-bind
-            // exception (pre-existing, as in FlightMotorTests); errors are asserted by name instead.
-            LogAssert.ignoreFailingMessages = true;
-            SceneManager.LoadScene(0);
-            yield return null;
-            yield return null;
-
-            UnityEngine.Object menu = UnityEngine.Object.FindAnyObjectByType(GameType("MainMenu"));
-            Assert.IsNotNull(menu, "MainMenu not found");
-            Call(menu, "ShowCustomDroneBuilder");
-            yield return null;
-            yield return null; // NodePlacementUI.Start binds listeners and validates
-
-            var page = (Component)UnityEngine.Object.FindAnyObjectByType(GameType("ImportPageUI"), FindObjectsInactive.Include);
-            Assert.IsNotNull(page, "ImportPageUI not found");
-            Assert.IsTrue(page.gameObject.activeInHierarchy, "Import panel did not open");
-
+            Component page = null;
+            yield return OpenPanelAsIs(p => page = p);
             Type pageType = page.GetType();
-            pageType.GetField("selectedPath", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(page, stl);
+            SetPaths(page, stl);
             SetDensity(page, density);
 
             object nodeUi = pageType.GetField("nodePlacement").GetValue(page);
@@ -548,6 +533,37 @@ namespace UAVSim.Tests.PlayMode
             yield return null;
 
             opened(page);
+        }
+
+        /// <summary>Loads the menu and opens the import panel, leaving its fields as the panel sets them.</summary>
+        private IEnumerator OpenPanelAsIs(Action<Component> opened)
+        {
+            // Set here, in the test body: the framework resets it per test, after [SetUp]. Loading
+            // the flight scene a second time in one run logs a PythonInterface port-bind
+            // exception (pre-existing, as in FlightMotorTests); errors are asserted by name instead.
+            LogAssert.ignoreFailingMessages = true;
+            SceneManager.LoadScene(0);
+            yield return null;
+            yield return null;
+
+            UnityEngine.Object menu = UnityEngine.Object.FindAnyObjectByType(GameType("MainMenu"));
+            Assert.IsNotNull(menu, "MainMenu not found");
+            Call(menu, "ShowCustomDroneBuilder");
+            yield return null;
+            yield return null; // NodePlacementUI.Start binds listeners and validates
+
+            var page = (Component)UnityEngine.Object.FindAnyObjectByType(GameType("ImportPageUI"), FindObjectsInactive.Include);
+            Assert.IsNotNull(page, "ImportPageUI not found");
+            Assert.IsTrue(page.gameObject.activeInHierarchy, "Import panel did not open");
+
+            opened(page);
+        }
+
+        /// <summary>As if the file had been picked, without clearing the import statics.</summary>
+        private static void SetPaths(Component page, string stl)
+        {
+            foreach (string field in new[] { "selectedPath", "originalPath" })
+                page.GetType().GetField(field, BindingFlags.NonPublic | BindingFlags.Instance).SetValue(page, stl);
         }
 
         private static void SetDensity(Component page, string text)
