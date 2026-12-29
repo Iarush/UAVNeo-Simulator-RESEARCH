@@ -202,7 +202,7 @@ On the main menu, open the custom drone panel. Then:
 1. Browse to an `.stl` file and enter a material density in kg/m³.
 2. Fill the node table: type, position and mass for each node. Types are motor, battery, flight controller and companion computer. The table starts with 6 rows and can hold 4 to 12. Positions are in the CAD file's Z-up frame, in metres.
 3. Press **Build Drone**. It checks the STL, the density and the rows together.
-4. Optionally save the setup as a preset. The **Preset Drone config** dropdown at the top lists saved presets and fills in the path, density and rows. Presets are stored in `drone_presets.json` in `Application.persistentDataPath`.
+4. Optionally save the setup as a preset. The **Preset Drone config** dropdown at the top lists saved presets and fills in the path, density and rows. Presets are stored in `drone_presets.json` in `Application.persistentDataPath`. Each preset keeps its own copy of the `.stl` in `drone_preset_stls` beside it, so you can move or delete the original.
 5. Press **Back**, then **Begin** on the main menu.
 
 The mass numbers come from a small Python service:
@@ -251,7 +251,8 @@ Use `-testCategory "!Sweep"` to skip the slow stability sweep.
 
 - Windows only. The bundled Python is the Windows embeddable package.
 - Quadcopters in an X layout only: exactly four motors, one per corner. Plus layouts, hex and octo frames are not supported.
-- Preset STL paths are absolute. If the file moves, the preset loads with a missing file and the panel says so.
+- Presets saved before STL copies were added still point to the original `.stl`. If that file moves, the panel says so. Save the preset again while the file is in place to store a copy.
+- A preset keeps the `.stl` as it was when saved. After changing the file, browse to it again and save the preset again.
 - In a Windows build, the owner confirmed that the import panel starts the service and the import works (2026-12-15), and that the no-Python test passes (2026-12-17). Both checks were on builds before v1.1.0; the import panel has not been tested in the v1.1.0 build.
 
 ### Labs and Open Items
