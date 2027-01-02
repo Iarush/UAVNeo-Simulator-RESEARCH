@@ -90,7 +90,7 @@ in the project notes and have not been checked file by file.
 
 Full report: `docs/release-check-v1.1.0.md`. No code was changed.
 
-- **Build:** the player tested matches `origin/windows` `ee4e1f4` and the published v1.1.0 zip.
+- **Build:** the player tested matches `origin/windows` `467683f` and the published v1.1.0 zip.
 - **Passed:** the import panel (two custom frames flown; a bad STL and an invalid layout refused with a reason), keyboard takeoff to 3 m, hold and landing, the README visual check, one lab from Windows Python and one from the WSL student venv.
 - **Failed:** the autograder. It loads, scores and ends properly, but from trial 2 on a `takeoff()` in `start()` leaves the drone on the pad. `start()` runs before `Flight.Start`, which then resets the target altitude. Not fixed.
 - **Also found, not fixed:** a killed Python program keeps the drone's slot and breaks the next connection; a Windows script started before a level is loaded crashes; two cosmetic faults on the import panel.
@@ -126,8 +126,8 @@ Full report: `docs/release-check-v1.1.0.md`. No code was changed.
 
 ## 2026-12-25 — v1.1.0 release check: full test suite, Windows build, takeoff in the built app
 
-- **Tests:** all 92 PlayMode tests passed on `e0eb96d` with no reruns (22 before that commit on the same code, 70 after it), including `Baseline` and `Sweep`.
-- **Build:** Windows player built from `e0eb96d` in 22 min. `sharedassets4.assets.resS` is 109.8 MB, so it needs Git LFS. The player has DroneWorld lighting re-baked by Unity during the build.
+- **Tests:** all 92 PlayMode tests passed on `ae69611` with no reruns (22 before that commit on the same code, 70 after it), including `Baseline` and `Sweep`.
+- **Build:** Windows player built from `ae69611` in 22 min. `sharedassets4.assets.resS` is 109.8 MB, so it needs Git LFS. The player has DroneWorld lighting re-baked by Unity during the build.
 - **Takeoff in the built app:** a script using `uav-neo-library` `6391caa` called `takeoff()` in `start()` in Exploration mode (Drone World). It climbed 1.00 m above its start, held, landed and disarmed. The log shows the switch to `send_pcmd` before arming.
 - **Visual check, part 1:** from screenshots, four propellers, still before launch and blurred in flight. Not judged: continuous spinning, flicker, and turning flight.
 - **Not tested in the built app:** keyboard takeoff, custom frames and the import panel, visual check parts 2 and 3, races, the autograder, labs, and Python in WSL.
@@ -142,7 +142,7 @@ Full report: `docs/release-check-v1.1.0.md`. No code was changed.
 
 ## 2026-12-25 — Build Drone warning test fixed; full PlayMode suite run for v1.1.0
 
-- **`BuildDrone_WarnsForOutOfBandEstimate` was stale.** Since `f695525` Build Drone computes in the background, and the test read the status at once, so it only saw "Computing mass properties...". It now starts the service, waits for each build (30 s limit), and also fails if the cube build fails. Its unfinished build had also made `Drag_ScalesWithArea` fail when it ran next. Test code only.
+- **`BuildDrone_WarnsForOutOfBandEstimate` was stale.** Since `38b1d47` Build Drone computes in the background, and the test read the status at once, so it only saw "Computing mass properties...". It now starts the service, waits for each build (30 s limit), and also fails if the cube build fails. Its unfinished build had also made `Drag_ScalesWithArea` fail when it ran next. Test code only.
 - **Run:** all 91 PlayMode tests have passed, in 20 batches (Unity CLI, one at a time), including `Baseline` and `Sweep`. `Drag_ScalesWithArea`, `PosCtl_FullStickSpeed(1.0)` and `PosCtl_ReleaseBrakesAndHolds` needed a rerun: the first for the reason above, the other two after 15-minute timeouts, apparently because the computer slept.
 
 ## 2026-12-21 — Version 1.1.0: get_position and the menu version label
@@ -168,7 +168,7 @@ Full report: `docs/lab-regression-2026-12-18.md`. No code changed.
 
 - **What was run:** every flight lab's `main_solution.py`, unmodified, against two sims:
   - before: the pre-physics upstream v1.0.1 player, 34 runs;
-  - after: the HEAD `fab1a6b` player (`origin/windows` `46a0d6a`), 22 runs plus 1 with screenshots.
+  - after: the HEAD `2d21718` player (`origin/windows` `ed15c70`), 22 runs plus 1 with screenshots.
 
   Default drone only. Python 3.9 with the drone-venv packages, over 127.0.0.1, because WSL→Windows UDP is dropped by the firewall.
 - **Results:**
