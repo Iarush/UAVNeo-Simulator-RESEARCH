@@ -31,9 +31,13 @@ paths:
 A preset is a saved copy of one import: STL path, density and the filled node rows (4–12, CAD Z-up metres). It feeds the same panel fields as hand entry, so nothing downstream knows about presets.
 
 - **Storage:** `DronePresetStore` writes one file, `Application.persistentDataPath/drone_presets.json`, through a `.tmp` and `File.Replace`, so a crash mid-write leaves the old file.
+- **STL copies:** saving also copies the STL to `drone_preset_stls/<new id>/<file name>` beside the preset file, and records it in the preset's `stlCopy`. `stlPath` stays the file the student picked, so older app versions still read the file. Each save makes a new copy and deletes the replaced one only after the preset file is written, unless a build or a built drone still uses it (that copy is then left on disk). Saving a preset again from its own copy keeps that copy.
+- **If the copy fails**, the preset is saved with only `stlPath`, and the reason is shown and logged.
+- **Tests must set `DronePresetStore.DataDirectoryOverride`** to a temporary folder before saving a preset.
 - **Bad data:** an unreadable file loads as an empty list, and the next save moves it aside as `drone_presets.json.unreadable-<timestamp>`. Entries that fail the structural checks are skipped with a warning.
 - **Save** runs the same checks as Build Drone, so an invalid layout can't be saved. Names match case-insensitively after trimming; saving an existing name overwrites it.
 - **Select** (`OnPresetSelected`) fills the rows first; if they don't fit, nothing changes. It writes only to the panel's fields, never the statics.
-- **Missing STL:** reported on selection, and Build Drone refuses it. The student can re-browse and resave.
+- **Two paths on the panel:** `selectedPath` is the file that is built (the stored copy, if there is one); `originalPath` is what the panel shows and what a preset records. Set both through `SetPath`.
+- **Missing STL:** only when there is neither a copy nor the original (presets saved before copies existed are not changed on load). It is reported on selection, and Build Drone refuses it. The student can re-browse and resave.
 - `OnEnable` reloads the file and rebuilds the dropdown with `ClearOptions` / `AddOptions`. It restores the path from `SelectedSTLPath` only when the panel has none, so an unbuilt path survives Back and reopen.
 - **Known limit:** choosing the preset already shown does nothing, because `TMP_Dropdown` fires only on a change.

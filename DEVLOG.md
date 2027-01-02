@@ -8,6 +8,18 @@ in CLAUDE.md and have not been checked file by file.
 
 ---
 
+## 2026-12-25 — Presets keep a copy of their STL
+
+- **What:** saving a preset copies its `.stl` to `drone_preset_stls/<id>/<file name>` beside `drone_presets.json`, and loading uses that copy. Moving or deleting the original no longer breaks the preset. Owner-approved.
+- **File format:** one new field, `stlCopy`. `stlPath` still holds the original path, so older versions of the app can read the file. Presets without a copy load from `stlPath` as before, and loading changes nothing on disk.
+- **Safety:** every save makes a new copy, through a temporary name, in a folder named by a new id. The replaced copy is deleted only after the preset file is written. So equal file names can't collide, no path comes from a preset's name, and a failed save leaves the old preset and copy. A `stlCopy` value that points outside the copy folder is ignored.
+- **Same file:** saving a preset again from its own copy keeps the copy, because a built drone may be using it.
+- **Copy fails:** the preset is saved with the original path only, and the panel and log give the reason. The old copy then stays on disk unused, as does a replaced copy that a built drone still needs.
+- **Panel:** shows the original path and file name, also after returning from flight. Script only: no scene, prefab, `CustomFrameLoader.cs` or `Flight.cs` edits.
+- **Tests:** new `PresetStlCopyTests.cs`, 7 of 7 pass: original deleted then built and flown, old-format preset, overwrite, saved under a new name, copy failure, preset file not written, equal file names and odd preset names. With loading from the copy switched off, the first one fails ("frame.stl was not found"). 5 of 5 related tests pass (Build Drone then Begin, density changed, both status-text tests, menu version label).
+- **Not run on this branch:** the 7 large-STL import tests, `MainThread_LargeMeshes_ParseAndConvexHull` (3 cases), `Build_OneMillionTriangles_ComputesAndFlies`, `Build_OneMillionTriangles_ReopenPanelDuringCompute_NeverFailed` and `StabilityEstimate_BackgroundMoments_MatchPreviousMainThreadCode` (2 cases). Some use a test helper changed here. Unity on the test PC lost its licence (signed out) before they could run. They passed on the integration branch.
+- **Not tested:** the owner's real presets, a real app restart (the tests reload the menu scene instead), a full disk, very large STLs, a player build, and the rest of the PlayMode suite.
+
 ## 2026-12-25 — Integration of PRs #4, #5, #6, #7, #9, #10 and #11, tested together
 
 - **Merged** into `integrate/post-v1.1.0` with one merge commit each. The draft indicator PR (#8) is not included.
