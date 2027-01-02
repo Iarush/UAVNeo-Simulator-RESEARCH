@@ -96,8 +96,8 @@ public class PropellerSpin : MonoBehaviour
     /// Overrides each propeller's local position after a custom frame is loaded.
     /// <paramref name="positions"/> must contain exactly 4 entries in FL, FR, BL, BR order.
     /// Positions are matched to propellers by each propeller's CURRENT quadrant (not by
-    /// array index), so the propellers[]/directions[] index order — which must stay aligned
-    /// with Flight.MotorSpeeds — is preserved.
+    /// array index), so the propellers[]/directions[] index order, which must stay aligned
+    /// with Flight.MotorSpeeds, is preserved.
     /// </summary>
     public void SetPropellerPositions(Vector3[] positions)
     {

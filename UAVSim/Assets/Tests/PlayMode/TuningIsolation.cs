@@ -5,7 +5,7 @@ using NUnit.Framework;
 namespace UAVSim.Tests.PlayMode
 {
     /// <summary>
-    /// Test isolation for the flight-tuning sliders (.plans/flight-tuning-settings-spec.md step 3).
+    /// Test isolation for the flight-tuning sliders.
     /// Batchmode tests share PlayerPrefs with the Editor on this machine, so a slider saved in a hand
     /// test would otherwise reach every flight test: MainMenu.BeginSimulation copies Settings into
     /// FlightTuning. Every flight fixture calls <see cref="ToDefaults"/> in its set-up. It resets the

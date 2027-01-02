@@ -5,10 +5,9 @@ using UnityEngine;
 /// src/modules/flight_mode_manager/tasks/Utility/StickAccelerationXY.cpp/.hpp, with the helpers it
 /// uses: src/lib/sticks/Sticks.cpp (limitStickUnitLengthXY, rotateIntoHeadingFrameXY),
 /// src/lib/slew_rate/SlewRate.hpp, src/lib/mathlib/math/filter/AlphaFilter.hpp and
-/// src/lib/mathlib/math/Functions.hpp (sqrt_linear, interpolate). Source fetched at tag v1.17.0
-/// on 2026-11-22. Spec: .plans/posctl-yaw-reversal-spec.md section 4.
+/// src/lib/mathlib/math/Functions.hpp (sqrt_linear, interpolate). Source fetched at tag v1.17.0.
 ///
-/// Sim substitutions (owner decisions D5, D6 in that spec):
+/// Sim substitutions:
 ///   - <see cref="VelocityScale"/> (Flight.KeyboardMaxSpeed x MaxSpeed) stands in for MPC_VEL_MANUAL
 ///     in every formula: the velocity scale, the drag coefficient and the brake boost's
 ///     sqrt(MPC_VEL_MANUAL). PX4's dynamic velocity constraint (setVelocityConstraint, its slew at
@@ -30,7 +29,7 @@ public class StickAccelerationXY
     /// <summary>Brake-boost filter time constant (s), hard-coded in PX4 calculateDrag.</summary>
     public const float BrakeBoostTimeConstant = 0.8f;
 
-    /// <summary>Velocity scale (m/s): replaces MPC_VEL_MANUAL (D5). Must be &gt; 0.</summary>
+    /// <summary>Velocity scale (m/s): replaces MPC_VEL_MANUAL. Must be &gt; 0.</summary>
     public float VelocityScale = 1f;
 
     /// <summary>MPC_ACC_HOR (m/s^2).</summary>
@@ -39,7 +38,7 @@ public class StickAccelerationXY
     /// <summary>MPC_JERK_MAX (m/s^3).</summary>
     public float JerkMax = 8f;
 
-    /// <summary>Tilt limit (rad) for applyTiltLimit: MPC_MAN_TILT_MAX in the sim (D6).</summary>
+    /// <summary>Tilt limit (rad) for applyTiltLimit: MPC_MAN_TILT_MAX in the sim.</summary>
     public float TiltLimit = 15f * Mathf.Deg2Rad;
 
     /// <summary>Gravity (m/s^2) for applyTiltLimit.</summary>
@@ -89,7 +88,7 @@ public class StickAccelerationXY
     public void GenerateSetpoints(Vector2 stickForwardRight, float yawDeg, float yawSetpointDeg, Vector2 position,
         Vector2 velocitySetpointFeedback, float dt)
     {
-        // maximum commanded velocity (no dynamic constraint in the sim, D5)
+        // maximum commanded velocity (no dynamic constraint in the sim)
         float velocitySc = VelocityScale;
         float accelerationSc = AccHor * (velocitySc / VelocityScale);
         Vector2 velocityScale = new Vector2(velocitySc, velocitySc);

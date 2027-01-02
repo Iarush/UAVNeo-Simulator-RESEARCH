@@ -1,8 +1,8 @@
 # POSCTL Yaw Reversal, Tilt Limit and Rotor Drag: Spec
 
-Interview date: 2026-11-22. Owner of decisions: the project owner. Branch: `feature/real-flight-physics` (continue on it, as phase 6 of `.plans/real-flight-physics-spec.md`).
+Interview date: 2026-11-22. Owner of decisions: the project owner. Branch: `feature/real-flight-physics` (continue on it, as phase 6 of `docs/specs/real-flight-physics-spec.md`).
 
-This spec is written for an orchestrator agent. **Work to the end without stopping for approval** (owner decision). Report results at the end. Report honestly any acceptance check that fails, with the measured numbers.
+Report results at the end. Report honestly any acceptance check that fails, with the measured numbers.
 
 ---
 
@@ -44,7 +44,7 @@ Owner's reference: the owner flies real Neos at about **5 m/s** maximum, and at 
 | D8 | Rotor drag | Add rotor drag to the plant: per rotor, opposing the airflow perpendicular to the rotor axis, scaled by that rotor's actual speed (Gazebo `multicopter_motor_model` form: `F = −|ω|·c·v⊥`). Use a **published coefficient** for a similar quad (e.g. PX4 Gazebo x500 `rotorDragCoefficient`, or PX4 SIH), with its source written in `flight-sim.json`. The sim's ω comes from its own `kf`, so convert the coefficient so the drag force per rotor at a given thrust and airspeed matches the source model, and show the conversion. Keep the existing body drag. Rotor drag applies to custom frames through the same per-motor code. |
 | D9 | Climb rate | **Out of scope.** `KeyboardMaxClimbRate` (10 m/s × MaxSpeed) is unchanged. |
 | D10 | Scope | Keyboard/controller POSCTL gets the mode-4 port and the new speed. send_pcmd gets only the 15° clamp (D7). The rotor drag and the tilt limit are physics and apply to every path. |
-| D11 | Process | Measure first (phase 0), then build. No approval stops; the orchestrator oversees. Lab regression is still run once after all physics phases (existing owner decision), not in this work. |
+| D11 | Process | Measure first (phase 0), then build. Lab regression is still run once after all physics phases (existing owner decision), not in this work. |
 
 ## 4. PX4 v1.17.0 reference (fetched 2026-11-22, tag `v1.17.0`)
 
@@ -127,8 +127,8 @@ All on the default drone unless stated.
 
 ## 7. Documentation updates (part of the work)
 
-- `CLAUDE.md`, section "Flight model": add a phase-6 bullet covering mode 4, `MPC_POS_MODE` selection, 10 m/s × MaxSpeed, 15° everywhere (a deviation from PX4 POSCTL), rotor drag and its source. Fix the phase-3 bullet's "30 m/s".
-- `.plans/real-flight-physics-spec.md`: add a phase-6 section that points to this spec.
+- The project notes, section "Flight model": add a phase-6 bullet covering mode 4, `MPC_POS_MODE` selection, 10 m/s × MaxSpeed, 15° everywhere (a deviation from PX4 POSCTL), rotor drag and its source. Fix the phase-3 bullet's "30 m/s".
+- `docs/specs/real-flight-physics-spec.md`: add a phase-6 section that points to this spec.
 - `DEVLOG`: phase-0 numbers, the floor calculation, the final numbers for every acceptance check, and the rotor-drag conversion.
 - `README.md` / the controls table: correct any keyboard speed figure.
 
