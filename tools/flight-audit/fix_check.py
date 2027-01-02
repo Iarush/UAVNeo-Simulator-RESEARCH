@@ -1,4 +1,4 @@
-"""Offline check of the drafted Flight.cs fixes (docs/handoff-flight-fixes.md).
+"""Offline check of two Flight.cs fixes considered before the PX4 port.
 
 Compares CURRENT, FIX 1 (inertia-scaled gains) and FIX 1+2 (plus yaw-lowest-priority
 mixing) for five frames: hover after a 0.5 rad/s roll kick, and 2 s of full yaw stick.

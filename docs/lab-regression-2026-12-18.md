@@ -1,6 +1,6 @@
 # Lab regression, 2026-12-18
 
-Checks the CLAUDE.md done-item "Lab code and `send_pcmd` meaning unchanged; flight timing is realistic for all drones" against the real-flight-physics work (phases 0–6). Every flight lab's `main_solution.py` was run, unmodified, against a pre-physics sim ("before") and the current sim ("after"), default drone only.
+Checks the done-item "Lab code and `send_pcmd` meaning unchanged; flight timing is realistic for all drones" against the real-flight-physics work (phases 0–6). Every flight lab's `main_solution.py` was run, unmodified, against a pre-physics sim ("before") and the current sim ("after"), default drone only.
 
 ## Summary
 
@@ -20,7 +20,7 @@ Checks the CLAUDE.md done-item "Lab code and `send_pcmd` meaning unchanged; flig
 | | Before | After |
 |---|---|---|
 | Sim | Upstream MITUavNeo `UAVSim_Windows_v1.0.1` player (commit `2f994ee`). Its `Flight.cs` is the pre-physics model, identical to this repo's `4613c45` / upstream `932080a`. | `UAVSim_Windows_v1.0.0` player from `origin/windows` `46a0d6a` ("rebuilt from main fab1a6b"). sha1-checked: `Assembly-CSharp.dll`, `flight-sim.json` and `uav-neo.params` match HEAD `fab1a6b`. |
-| Level / start | Launch options `-uavsim-level <slug> -uavsim-autostart` | Main menu clicked by hand-automation (Orca, foreground, owner-approved), then **Begin Simulation**; Enter pressed after "Connection established" |
+| Level / start | Launch options `-uavsim-level <slug> -uavsim-autostart` | Main menu clicked by hand-automation (foreground), then **Begin Simulation**; Enter pressed after "Connection established" |
 | Runs | 2 per lab. Labs that got stuck in takeoff got 2 more (w2m3, w2m4, w2m5, w2m6, w3m3, w4m1). 34 runs in all. | 2 per lab, 22 runs, plus 1 extra Lab C run with screenshots |
 | Tuning | n/a | Python flight always uses PX4 defaults: the log shows `Tuning in use (send_pcmd: PX4 defaults): tilt 15.0 deg, MPC_ACC_HOR 3.00 m/s^2, inertia x1.00`. Saved keyboard sliders were not used. |
 
@@ -73,7 +73,7 @@ Before and after are given as runs meeting the goal / runs. "Not reached" means 
 - A real quad at 8.75° can produce at most g·tan 8.75° ≈ 1.5 m/s².
 - So on HEAD the drone cannot hold the circle and swings wide.
 
-**Likely cause: real-flight-physics phase 2**, "banking, brake drags, velocity snap … removed" (CLAUDE.md, Flight model):
+**Likely cause: real-flight-physics phase 2**, "banking, brake drags, velocity snap … removed" (the project notes, Flight model):
 - The pre-physics model braked any velocity perpendicular to the stick with `crossBrakeDrag` 6 N/(m/s) (`4613c45` `Flight.cs:209-213`, applied at `:893-905`). That steered the drone onto the commanded direction independently of tilt, so it could turn harder than its tilt allowed. Max horizontal speed before was 6.48 m/s.
 - HEAD gets horizontal acceleration only from tilt, against physical body and rotor drag (phases 5 and 6).
 - The course step's larger error has the same cause: it changes direction at each waypoint.

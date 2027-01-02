@@ -32,7 +32,7 @@ namespace UAVSim.Tests.PlayMode
         private const int ServicePort = 5070;
         private const double PropDiameterMm = 7 * 25.4;
 
-        // CAD Z-up -> Unity Y-up as documented in CLAUDE.md (StlMeshLoader.ConvertZUpToYUp):
+        // CAD Z-up -> Unity Y-up (StlMeshLoader.ConvertZUpToYUp):
         // the axis swap (x, y, z) -> (x, z, y).
         private static readonly double[,] CadToUnity = { { 1, 0, 0 }, { 0, 0, 1 }, { 0, 1, 0 } };
 
@@ -455,8 +455,8 @@ namespace UAVSim.Tests.PlayMode
             // wrong motor shows up. Drone.DefaultFlightUpdate rewrites YawSpeed from input every
             // Update, so set it after Update; the next frame's FixedUpdate uses it.
             //
-            // No minimum split between the diagonal pairs is required. Since the PX4 rate loop
-            // (real-flight-physics phase 1) a steady yaw needs little torque, so the split is only
+            // No minimum split between the diagonal pairs is required. Since the PX4 rate loop,
+            // a steady yaw needs little torque, so the split is only
             // a few percent (3.7-6.4 % measured), not the 30 % this test used to demand. The guard
             // that the test can tell the motors apart is the swapped-mapping residual instead: it
             // must stay well above the 0.5 deg tolerance. It grows with the frame time, so it is

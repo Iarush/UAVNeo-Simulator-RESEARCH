@@ -13,7 +13,7 @@ using UnityEngine.TestTools;
 namespace UAVSim.Tests.PlayMode
 {
     /// <summary>
-    /// Phase 1 of .plans/real-flight-physics-spec.md: motor lag, per-motor forces at the real
+    /// Motor lag, per-motor forces at the real
     /// motor positions, allocation about the centre of mass, sign checks and crash damage by corner.
     ///
     /// Every flight test loads Main, fills the CustomFrameLoader statics (empty = default drone),
@@ -65,7 +65,7 @@ namespace UAVSim.Tests.PlayMode
             };
         }
 
-        // DEVLOG 2026-10-14 / docs/handoff-flight-fixes.md section 2: frames that climbed away before the gain fix.
+        // Frames that climbed away before the gain fix.
         private static Frame YawLight() => new Frame
         {
             name = "yaw-light 1.2 kg", stl = CubeStl, density = 1000f,
@@ -300,7 +300,7 @@ namespace UAVSim.Tests.PlayMode
         #region Hover
 
         /// <summary>
-        /// Spec task 0.5 baseline: hover trace for each frame. Reads only positions, attitude and
+        /// Baseline: hover trace for each frame. Reads only positions, attitude and
         /// MotorSpeeds, so it runs unchanged on the old and the new Flight.cs. Reports; asserts only
         /// that the drone is still in the air.
         /// </summary>

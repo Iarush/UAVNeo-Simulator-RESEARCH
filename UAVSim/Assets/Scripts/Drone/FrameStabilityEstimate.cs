@@ -2,8 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Build Drone stability estimate (spec .plans/real-flight-physics-spec.md, section 4.7 and open
-/// item 1). The import panel cannot see the mass service's answer (that call happens in the flight
+/// Build Drone stability estimate. The import panel cannot see the mass service's answer (that call happens in the flight
 /// scene), so this estimates the frame's mass, centre of mass and inertia here: the STL as a solid
 /// of uniform density (volume integral over its triangles), plus the node table as point masses.
 /// The result feeds the same <see cref="Flight.TryControlAuthority"/> check the flight scene uses.
