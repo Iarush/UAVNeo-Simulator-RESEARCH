@@ -8,13 +8,22 @@ in the project notes and have not been checked file by file.
 
 ---
 
+## 2027-01-01 — "Custom drone armed" strip added to the main menu
+
+- **What:** `CustomDroneIndicator` in `Main.unity`, between Begin and the lower buttons, with a label and a Clear button. It shows the STL name once Build Drone has succeeded. Clear goes back to the default drone. The script was already in (#8).
+- **Checked in Play mode in the Editor:** hidden at start; shown with the file name after building a saved preset; hidden after Clear; Begin then flew the default drone.
+- **Console:** with `ClearButton` selected in the Inspector, Begin logged one `MissingReferenceException` from the Editor's own preview code. With nothing selected there were no errors.
+- **Tests:** the full PlayMode suite passes on this branch, which includes #4 to #14: 128 of 128 cases (99 test methods, `Sweep` included), in 29 batches with the Editor closed.
+- **Not tested:** other window sizes (the strip is a tight fit) and a player build.
+
 ## 2027-01-01 — All open pull requests merged; notes and comments tidied
 
 - **Merged into `main`:** #4 to #13. The only conflict was this log (#8).
 - **Notes:** developer notes are now in `docs/dev/` and specs in `docs/specs/`. Old working notes were removed.
 - **Comments:** references to spec sections, phases and dates were taken out of the code comments and the `source` texts in `flight-sim.json`. No code or values changed.
 - **History:** commit messages were cleaned up, so commit hashes differ from earlier copies of the repo.
-- **Not tested:** Unity had no licence on this machine, so no PlayMode tests ran on the merged code. Still to run: the 7 large-STL import tests, `PresetStlCopyTests`, `CustomDroneIndicatorTests`, then the full suite.
+- **Tests:** none ran before merging, because Unity had no licence on this machine. The full suite passed afterwards, together with the strip above.
+- **Not tested:** a player build of the merged code.
 
 ## 2026-12-25 — Presets keep a copy of their STL
 
