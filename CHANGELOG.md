@@ -8,7 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased] - 2026-11-09
 
 ### Added
-- **Windows build on the `windows` branch.** Built from `feature/real-flight-physics`. It includes the bundled Python 3.13 mass service under `StreamingAssets/MassService`, so custom frames need no install. This is what the student installer downloads. Mac and Linux builds are not made.
+- **Launch options** (`-uavsim-*`) for automated runs, ported from upstream v1.0.1. See "Launch Options" in the README.
+- **Windows build on the `windows` branch.** First built on 2026-11-09 from commit `2eac068`, when this work was on `feature/real-flight-physics`. Rebuilt on 2026-12-17 from `fab1a6b` on `main`, and on 2026-12-25 as v1.1.0 from `e0eb96d`. It includes the bundled Python 3.13 mass service under `StreamingAssets/MassService`, so custom frames need no install. This is what the student installer downloads. Mac and Linux builds are not made.
+
+### Changed
+- **Physics phases 4 and 5 approved by the owner on 2026-12-25:** takeoff and landing, drag, and the stability warning. No behaviour change.
+
+### Fixed
+- **Python programs that close, hang or are killed** no longer break the sim or block the next program.
+- **Autograder:** `takeoff()` in a script's `start()` works in every trial, not only the first.
+- **Import panel:** the density message follows what is typed, and a long build error stays inside its box.
 
 ## [1.1.0] - 2026-12-21
 
