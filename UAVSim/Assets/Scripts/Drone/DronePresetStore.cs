@@ -12,7 +12,13 @@ using UnityEngine;
 public class DronePreset
 {
     public string name;
+    /// <summary>The file the student picked. Shown on the panel, and loaded when there is no stored copy.</summary>
     public string stlPath;
+    /// <summary>
+    /// The stored copy, "(id)/(file name)" in <see cref="DronePresetStore.StlFolder"/>. Empty if there is none, as in
+    /// presets saved before copies existed. Older versions of the app ignore it and use stlPath.
+    /// </summary>
+    public string stlCopy;
     public float density;
     public List<DronePresetNode> nodes = new List<DronePresetNode>();
 }
@@ -35,10 +41,15 @@ public class DronePresetNode
 /// Every save rewrites the whole file through a temporary file, so a crash mid-write leaves the
 /// previous file intact. A file that cannot be read gives an empty list and a logged reason, and is
 /// moved aside on the next save rather than overwritten.
+///
+/// Saving also copies the STL into <see cref="StlFolder"/>. Every copy gets a folder of its own named by a new id, so
+/// equal file names cannot collide, no path comes from a preset's name, and the old copy stays until the preset
+/// file which replaces it is written.
 /// </summary>
 public static class DronePresetStore
 {
     private const string FileName = "drone_presets.json";
+    private const string StlFolderName = "drone_preset_stls";
     private const int FileVersion = 1;
 
     /// <summary>Longest preset name accepted, so names fit the dropdown.</summary>
@@ -51,7 +62,35 @@ public static class DronePresetStore
         public List<DronePreset> presets = new List<DronePreset>();
     }
 
-    public static string FilePath => Path.Combine(Application.persistentDataPath, FileName);
+    /// <summary>A folder to use instead of Application.persistentDataPath. Set by tests.</summary>
+    public static string DataDirectoryOverride = null;
+
+    private static string DataDirectory => DataDirectoryOverride ?? Application.persistentDataPath;
+
+    public static string FilePath => Path.Combine(DataDirectory, FileName);
+
+    /// <summary>Holds the presets' STL copies, beside the preset file.</summary>
+    public static string StlFolder => Path.Combine(DataDirectory, StlFolderName);
+
+    /// <summary>
+    /// The STL to load for a preset: its stored copy, or the original path if there is no copy (any more).
+    /// </summary>
+    public static string ResolveStl(DronePreset preset)
+    {
+        string copy = CopyPath(preset);
+        if (copy != null && File.Exists(copy))
+            return copy;
+        if (!string.IsNullOrEmpty(preset.stlCopy))
+            Debug.LogWarning($"[DronePresetStore] The stored STL of preset '{preset.name}' is missing ({preset.stlCopy}); using {preset.stlPath}.");
+        return preset.stlPath;
+    }
+
+    /// <summary>True if the path is this preset's stored copy.</summary>
+    public static bool IsCopyOf(DronePreset preset, string path)
+    {
+        string copy = CopyPath(preset);
+        return copy != null && SamePath(copy, path);
+    }
 
     /// <summary>
     /// Returns every readable preset, sorted by name. Never throws: a missing file gives an empty
@@ -64,13 +103,18 @@ public static class DronePresetStore
     }
 
     /// <summary>
-    /// Saves the preset, replacing any existing preset with the same name (case-insensitive).
+    /// Saves the preset with a copy of its STL, replacing any existing preset with the same name (case-insensitive).
+    /// If the STL cannot be copied, the preset is still saved and uses its original path.
     /// </summary>
+    /// <param name="sourceStl">The file to copy: the original, or a stored copy the preset was loaded from.</param>
+    /// <param name="inUse">STL paths still needed by the caller; an old copy among them is not deleted.</param>
     /// <param name="replaced">True when a preset with this name already existed.</param>
+    /// <param name="copyError">Why the STL was not copied; empty if it was.</param>
     /// <param name="error">Why the save failed; empty on success.</param>
-    public static bool Save(DronePreset preset, out bool replaced, out string error)
+    public static bool Save(DronePreset preset, string sourceStl, ICollection<string> inUse, out bool replaced, out string copyError, out string error)
     {
         replaced = false;
+        copyError = string.Empty;
 
         if (!IsValid(preset, out error))
             return false;
@@ -96,6 +140,15 @@ public static class DronePresetStore
 
         int existing = presets.FindIndex(p => SameName(p.name, preset.name));
         replaced = existing >= 0;
+        DronePreset old = replaced ? presets[existing] : null;
+
+        // Saved again from its own copy: that file is already right, and a built drone may be using it.
+        bool keepsCopy = old != null && IsCopyOf(old, sourceStl);
+        if (keepsCopy)
+            preset.stlCopy = old.stlCopy;
+        else
+            preset.stlCopy = CopyStl(sourceStl, out copyError);
+
         if (replaced)
             presets[existing] = preset;
         else
@@ -118,11 +171,95 @@ public static class DronePresetStore
             error = $"Could not write {FilePath}: {e.Message}";
             Debug.LogError($"[DronePresetStore] {error}");
             try { File.Delete(tempPath); } catch (Exception) { /* best effort */ }
+            if (!keepsCopy)
+                DeleteCopy(CopyPath(preset));
             return false;
         }
 
+        // Only now does nothing refer to the old copy. It is kept if the new one failed.
+        string oldCopy = old == null || keepsCopy || copyError.Length > 0 ? null : CopyPath(old);
+        if (oldCopy != null && !presets.Exists(p => IsCopyOf(p, oldCopy)) &&
+            (inUse == null || !new List<string>(inUse).Exists(p => SamePath(p, oldCopy))))
+            DeleteCopy(oldCopy);
+
         error = string.Empty;
         return true;
+    }
+
+    /// <summary>
+    /// Copies an STL into a new folder under <see cref="StlFolder"/>, through a temporary name so that a copy cut
+    /// short is never taken for a whole one.
+    /// </summary>
+    /// <returns>The value for <see cref="DronePreset.stlCopy"/>, or an empty string if it failed.</returns>
+    private static string CopyStl(string source, out string error)
+    {
+        string folder = null, tempPath = null;
+        try
+        {
+            string id = Guid.NewGuid().ToString("N");
+            string fileName = Path.GetFileName(source);
+            if (!fileName.EndsWith(".stl", StringComparison.OrdinalIgnoreCase))
+                throw new IOException($"{fileName} is not a .stl file");
+            folder = Path.Combine(StlFolder, id);
+            tempPath = Path.Combine(folder, id + ".tmp");
+            Directory.CreateDirectory(folder);
+            File.Copy(source, tempPath);
+            File.SetAttributes(tempPath, FileAttributes.Normal); // a read-only original must not make the copy undeletable
+            File.Move(tempPath, Path.Combine(folder, fileName));
+            error = string.Empty;
+            return id + "/" + fileName;
+        }
+        catch (Exception e)
+        {
+            error = e.Message;
+            Debug.LogError($"[DronePresetStore] Could not copy {source} to {folder ?? StlFolder}: {e.Message}");
+            DeleteCopy(tempPath);
+            return string.Empty;
+        }
+    }
+
+    /// <summary>
+    /// The full path of a preset's stored copy, or null if it has none. The preset file can be edited by hand, so
+    /// anything but "(id)/(name).stl" is refused: a copy is read, and deleted, only inside its own folder.
+    /// </summary>
+    private static string CopyPath(DronePreset preset)
+    {
+        string[] parts = (preset.stlCopy ?? string.Empty).Split('/');
+        if (parts.Length != 2 || !Guid.TryParseExact(parts[0], "N", out _) || parts[1] != Path.GetFileName(parts[1]) ||
+            parts[1].IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+            !parts[1].EndsWith(".stl", StringComparison.OrdinalIgnoreCase))
+            return null;
+        return Path.Combine(StlFolder, parts[0], parts[1]);
+    }
+
+    /// <summary>Deletes one file under <see cref="StlFolder"/> and its folder if that is then empty. Best effort.</summary>
+    private static void DeleteCopy(string path)
+    {
+        if (path == null)
+            return;
+        try
+        {
+            File.Delete(path);
+            Directory.Delete(Path.GetDirectoryName(path));
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning($"[DronePresetStore] Could not remove the old STL copy {path}: {e.Message}");
+        }
+    }
+
+    private static bool SamePath(string a, string b)
+    {
+        if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b))
+            return false;
+        try
+        {
+            return string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     public static bool SameName(string a, string b)
