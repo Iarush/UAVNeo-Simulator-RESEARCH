@@ -19,7 +19,7 @@ Checks the done-item "Lab code and `send_pcmd` meaning unchanged; flight timing 
 
 | | Before | After |
 |---|---|---|
-| Sim | Upstream MITUavNeo `UAVSim_Windows_v1.0.1` player (commit `2f994ee`). Its `Flight.cs` is the pre-physics model, identical to this repo's `cf1ed89` / upstream `932080a`. | `UAVSim_Windows_v1.0.0` player from `origin/windows` `ed15c70` ("rebuilt from main 2d21718"). sha1-checked: `Assembly-CSharp.dll`, `flight-sim.json` and `uav-neo.params` match HEAD `2d21718`. |
+| Sim | Upstream MITUavNeo `UAVSim_Windows_v1.0.1` player (commit `2f994ee`). Its `Flight.cs` is the pre-physics model, identical to this repo's `b406840` / upstream `5714610`. | `UAVSim_Windows_v1.0.0` player from `origin/windows` `00d9ea5` ("rebuilt from main ba7a13d"). sha1-checked: `Assembly-CSharp.dll`, `flight-sim.json` and `uav-neo.params` match HEAD `ba7a13d`. |
 | Level / start | Launch options `-uavsim-level <slug> -uavsim-autostart` | Main menu clicked by hand-automation (foreground), then **Begin Simulation**; Enter pressed after "Connection established" |
 | Runs | 2 per lab. Labs that got stuck in takeoff got 2 more (w2m3, w2m4, w2m5, w2m6, w3m3, w4m1). 34 runs in all. | 2 per lab, 22 runs, plus 1 extra Lab C run with screenshots |
 | Tuning | n/a | Python flight always uses PX4 defaults: the log shows `Tuning in use (send_pcmd: PX4 defaults): tilt 15.0 deg, MPC_ACC_HOR 3.00 m/s^2, inertia x1.00`. Saved keyboard sliders were not used. |
@@ -74,7 +74,7 @@ Before and after are given as runs meeting the goal / runs. "Not reached" means 
 - So on HEAD the drone cannot hold the circle and swings wide.
 
 **Likely cause: real-flight-physics phase 2**, "banking, brake drags, velocity snap … removed" (the project notes, Flight model):
-- The pre-physics model braked any velocity perpendicular to the stick with `crossBrakeDrag` 6 N/(m/s) (`cf1ed89` `Flight.cs:209-213`, applied at `:893-905`). That steered the drone onto the commanded direction independently of tilt, so it could turn harder than its tilt allowed. Max horizontal speed before was 6.48 m/s.
+- The pre-physics model braked any velocity perpendicular to the stick with `crossBrakeDrag` 6 N/(m/s) (`b406840` `Flight.cs:209-213`, applied at `:893-905`). That steered the drone onto the commanded direction independently of tilt, so it could turn harder than its tilt allowed. Max horizontal speed before was 6.48 m/s.
 - HEAD gets horizontal acceleration only from tilt, against physical body and rotor drag (phases 5 and 6).
 - The course step's larger error has the same cause: it changes direction at each waypoint.
 
@@ -86,29 +86,29 @@ Before and after are given as runs meeting the goal / runs. "Not reached" means 
 
 ## `send_pcmd` meaning
 
-File:line refs are at HEAD `2d21718`.
+File:line refs are at HEAD `ba7a13d`.
 
 **Pitch and roll are still tilt, unchanged for lab-sized commands:**
 - `Flight.cs:868` calls `PcmdTiltSetpoint` (`Flight.cs:1456-1467`): pitch = forward × `maxTiltAngle` × MaxSpeed, roll = −strafe × the same.
 - `maxTiltAngle` is 35 (`Flight.cs:276`), loaded from `flight-sim.json` line 10 `pcmdMaxTiltDeg` 35 at `Flight.cs:1937`. `scale` is MaxSpeed (`Flight.cs:748`).
 - New: the combined tilt is clamped at `manTiltMaxDeg` 15° (`Flight.cs:190`, loaded from `MPC_MAN_TILT_MAX` at `Flight.cs:1953`; `uav-neo.params` line 648).
-- At the default MaxSpeed 0.5, only a combined command ≥ 0.857 reaches the clamp. Every lab command is ≤ 0.5 (≤ 8.75°), so lab tilt is bit-identical to before (`cf1ed89` `Flight.cs:683`, `:686`).
+- At the default MaxSpeed 0.5, only a combined command ≥ 0.857 reaches the clamp. Every lab command is ≤ 0.5 (≤ 8.75°), so lab tilt is bit-identical to before (`b406840` `Flight.cs:683`, `:686`).
 
 **Yaw changed on purpose:**
 - `Flight.cs:763`: `desiredYawRate = YawSpeed × maxYawRate`. `maxYawRate` is 57.29578°/s = 1 rad/s per unit (`Flight.cs:282`, `flight-sim.json` line 11, loaded at `Flight.cs:1926`; owner decision 2026-10-20).
-- It was 200°/s (`cf1ed89` `Flight.cs:162`), and yaw input also banked the drone up to 15° (`:185`). The banking was removed in phase 2.
+- It was 200°/s (`b406840` `Flight.cs:162`), and yaw input also banked the drone up to 15° (`:185`). The banking was removed in phase 2.
 - Measured: w3m4 step 1 turned 119.1° before and 33.7–34.5° on HEAD, matching 0.15 × rate × 4 s.
 
 **Throttle is unchanged:**
-- `Flight.cs:966`: `hoverThrust + VerticalSpeed × MaxSpeed × 1.8 × hoverThrust`, the same as `cf1ed89` `:723`.
-- The deadband is unchanged: `StickDeadband` 0.05 (`Flight.cs:266`), versus 0.05 at `cf1ed89` `:654`.
+- `Flight.cs:966`: `hoverThrust + VerticalSpeed × MaxSpeed × 1.8 × hoverThrust`, the same as `b406840` `:723`.
+- The deadband is unchanged: `StickDeadband` 0.05 (`Flight.cs:266`), versus 0.05 at `b406840` `:654`.
 - The labs' assumption of about 12 m/s per unit (`neo_lab.py:142`) does not match either build.
 
 **Python side unchanged:**
-- `PythonInterface.cs` is byte-identical between `cf1ed89` and HEAD. The `flight_send_pcmd` handler is at `:404`, `flight_takeoff` at `:463`, `flight_land` at `:473`.
+- `PythonInterface.cs` is byte-identical between `b406840` and HEAD. The `flight_send_pcmd` handler is at `:404`, `flight_takeoff` at `:463`, `flight_land` at `:473`.
 
 **Takeoff changed (phase 4):**
-- Before: a kinematic climb to 7.5 m (`cf1ed89` `Flight.cs:242`).
+- Before: a kinematic climb to 7.5 m (`b406840` `Flight.cs:242`).
 - Now: a physics climb to `launchHeight` 1.0 m (`flight-sim.json` line 6) at min(`MPC_TKO_SPEED` 1.5, `MPC_Z_VEL_MAX_UP` 0.6) m/s, with the `MPC_TKO_RAMP_T` 3 s ramp (`uav-neo.params` lines 659, 660, 686).
 - Measured on HEAD: `Launcher` done at 3.8–4.0 s, every run.
 
@@ -246,7 +246,7 @@ The owner asked: does the blocked WSL→sim UDP problem also hit the original MI
 - Nothing needs to change in the sim.
 
 **Also checked:**
-- **The HEAD player has no launch options.** `-uavsim-level`, `-uavsim-autostart` and the rest are absent from HEAD's source (no `LaunchOptions.cs` at `2d21718`) and from the v1.0.0 player's `Assembly-CSharp.dll`.
+- **The HEAD player has no launch options.** `-uavsim-level`, `-uavsim-autostart` and the rest are absent from HEAD's source (no `LaunchOptions.cs` at `ba7a13d`) and from the v1.0.0 player's `Assembly-CSharp.dll`.
 - Upstream added them in v1.0.1 (`2f994ee`, 2026-12-05, `Scripts/Static/LaunchOptions.cs`, used by `LevelManager.cs`). This is a second upstream v1.0.1 feature the fork is missing, after header 39 `physics_get_position`.
 
 ## Follow-up 2026-12-21: firewall rule added, WSL route works

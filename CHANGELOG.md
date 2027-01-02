@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **Presets keep a copy of their `.stl`**, so moving or deleting the original no longer breaks them.
 - **Launch options** (`-uavsim-*`) for automated runs, ported from upstream v1.0.1. See "Launch Options" in the README.
-- **Windows build on the `windows` branch.** First built on 2026-11-09 from commit `156a0d7`, when this work was on `feature/real-flight-physics`. Rebuilt on 2026-12-17 from `2d21718` on `main`, and on 2026-12-25 as v1.1.0 from `ae69611`. It includes the bundled Python 3.13 mass service under `StreamingAssets/MassService`, so custom frames need no install. This is what the student installer downloads. Mac and Linux builds are not made.
+- **Windows build on the `windows` branch.** First built on 2026-11-09 from commit `1f43020`, when this work was on `feature/real-flight-physics`. Rebuilt on 2026-12-17 from `ba7a13d` on `main`, and on 2026-12-25 as v1.1.0 from `7f0ef73`. It includes the bundled Python 3.13 mass service under `StreamingAssets/MassService`, so custom frames need no install. This is what the student installer downloads. Mac and Linux builds are not made.
 
 ### Changed
 - **Physics phases 4 and 5 approved by the owner on 2026-12-25:** takeoff and landing, drag, and the stability warning. No behaviour change.
