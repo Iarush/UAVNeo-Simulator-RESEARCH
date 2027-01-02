@@ -1,0 +1,52 @@
+# Developer notes
+
+Rules and file map for working on this project. Player-facing behaviour is in the root `README.md`; history is in `DEVLOG.md`.
+
+## Constraints
+
+- **The mass-service wire protocol is locked on both sides.** `CustomFrameLoader.NodeType` is part of it: reordering or inserting a value silently changes the bytes sent.
+- **Take extra care with `CustomFrameLoader.cs` and with flight behaviour in `Flight.cs`.** The first is the whole import pipeline and the only protocol implementation; the second flies every drone in every lab.
+- **`send_pcmd` keeps its meaning.** Labs, the autograder and races depend on it, and it always flies the PX4 defaults, whatever the tuning sliders say.
+- **UI GameObjects are hand-built in the Unity Editor.** Scripts only read, write or `SetActive` existing objects, and never `Instantiate` or `Destroy` a UI object. Expose `public` fields for Inspector assignment and wire buttons through `On Click ()`. A UI built at runtime (`CustomDroneBuilderUI.cs`) failed with `MissingReferenceException`s, duplicate objects and empty panels; that script is orphaned.
+- **Quadcopters only**, in an X layout: exactly 4 motors, one per quadrant. Plus, hex and octo layouts are out of scope.
+- **Also out of scope:** a mesh preview (preview camera, `RenderTexture`, picking collider), click-to-place or raycasting, marker objects, and renaming, deleting, exporting, importing or sharing presets.
+- **Don't edit or commit in the separate MassCompose repo.** Its service scripts have an in-repo copy, which is the one Unity runs; make Python changes there.
+
+## Coordinates
+
+Node positions and the STL are in the CAD frame: Z-up, right-handed, +X right, +Y forward. Nodes are in **metres**; STL files are in millimetres. Unity is Y-up, left-handed, +Z forward. The conversion is the axis swap `(x, y, z) → (x, z, y)`, and it always goes through `StlMeshLoader`.
+
+## Where things are
+
+Each area has its own notes in this folder.
+
+| Area | Main files (under `UAVSim/Assets/`) | Notes |
+|---|---|---|
+| Import pipeline, protocol, coordinates | `Scripts/Drone/CustomFrameLoader.cs`, `StlMeshLoader.cs`, `MotorQuadrants.cs`, `PropellerSpin.cs` | `custom-frame-import.md` |
+| Flight model and tuning sliders | `Scripts/Drone/Flight.cs`, `FlightConfig.cs`, `FlightTuning.cs`, `StickAccelerationXY.cs`, `StreamingAssets/Flight/` | `flight-model.md` |
+| Import panel, node table, presets | `Scripts/UI/ImportPageUI.cs`, `NodePlacementUI.cs`, `MainMenu.cs`, `Scripts/Drone/DronePresetStore.cs` | `import-panel.md` |
+| Python service, bundle, auto-launch | `MassService~/mass-properties/`, `Scripts/Drone/MassServiceLauncher.cs`, `Scripts/Editor/MassServiceBuildStep.cs` | `mass-service.md` |
+| PlayMode tests | `Tests/PlayMode/` | `playmode-tests.md` |
+| Python lab interface | `Scripts/NonMonoBehavior/PythonInterface.cs` | `README.md`, "Python Interface" |
+
+History, measurements and the reasons for past decisions are in `DEVLOG.md`. Specs are in `docs/specs/`; audits and the lab regression reports are in `docs/`. Those files describe the project as it was on their date, so check the code before relying on them.
+
+## Running tests
+
+Use the Unity CLI with the Editor closed:
+
+```
+"C:\Program Files\Unity\Hub\Editor\6000.4.5f1\Editor\Unity.exe" -batchmode -projectPath UAVSim -runTests -testPlatform PlayMode -testFilter <regex> -testResults <xml> -logFile <log>
+```
+
+- Run about 5 tests per batch and one Unity at a time: a run grows to 4–6 GB of memory over repeated scene loads.
+- `-testCategory "!Sweep"` skips the slow stability sweep.
+- Unity runs can re-save `Textures/ColorImage.renderTexture` and `ProjectSettings/EditorBuildSettings.asset` with only line-ending changes. Keep those out of commits.
+
+After changing the drone prefab, flight code or the import, the drone also needs the hand check in `README.md`, "Visual Check: Drone and Propellers".
+
+## Open items
+
+- **Labs:** the regression runs are in `docs/lab-regression-2026-12-18.md` (default drone) and `docs/lab-regression-custom-frames-2026-12-25.md` (gate labs and custom frames). Still open: w3m3 step 3 never locks onto the gate on the asymmetric frame (cause unknown), and gate tag decoding is unreliable.
+- **Windows Firewall and SmartScreen** behaviour with the bundled `python.exe` is not verified.
+- **Optional:** a "custom drone armed" indicator. The script (`CustomDroneIndicator.cs`) is in; its menu objects still have to be built in `Main.unity`.

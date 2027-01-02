@@ -56,7 +56,7 @@ public class CrashSystem : MonoBehaviour
     private const int sparkCountMedium = 50;
     private const int sparkCountHard = 80;
 
-    // ── Propeller contact: sparks and bounce ──
+    // Propeller contact: sparks and bounce
     private const float propSparkInterval = 0.12f;   // per disc (s)
     private const float propScrapeSpeed = 0.2f;      // below this a stopped prop makes no sparks (m/s)
     private const float bounceMinApproach = 0.3f;    // slower touches do not push back (m/s)

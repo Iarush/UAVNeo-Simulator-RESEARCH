@@ -22,7 +22,7 @@ Date: 2026-12-25. The built app was driven with real mouse and keyboard input fr
 - **Player:** `UAVSim_build_e0eb96d/UAVSim_Windows_v1.1.0`. It matches `origin/windows` `ee4e1f4` (2,493 files by git hash and one Git LFS file by SHA-256). The 2,494 files in the published `UAVSim-Windows-v1.1.0.zip` are identical to it. The only extra local files are 16 nested numpy licence copies and a Burst debug file.
 - **Not the release:** the folder `UAVSim_Windows_v1.1.0` next to it is an earlier build from 2026-12-21. `Assembly-CSharp.dll`, `boot.config`, `globalgamemanagers`, `resources.assets` and `sharedassets4.assets.resS` differ, and it lacks the `start()` takeoff fix. Both builds carry version 1.1.0, so the version does not tell them apart. It was left as it is.
 - **Machine:** Windows 11 Home build 26300, Intel Arc 140V, 1280 × 720 window. The saved keyboard tuning sliders were in use (tilt 16°, acceleration 4.2 m/s², inertia × 1.05).
-- **Input:** background input does not reach the Unity window, so foreground input was used, with the user's approval.
+- **Input:** background input does not reach the Unity window, so foreground input was used.
 
 ## 1. Import panel
 

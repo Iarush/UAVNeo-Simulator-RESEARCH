@@ -191,7 +191,7 @@ With the Console open during Play:
 
 ## Research Additions: Custom Frames and Real Flight Physics
 
-This research project added two things on top of the original UAVSim: importing a custom drone frame from a CAD file, and a flight model closer to a real PX4 quadcopter. The work is in `main`. Project notes are in `CLAUDE.md`, `.claude/rules/`, `DEVLOG.md`, `.plans/real-flight-physics-spec.md` and `docs/flight-audit-2026-10-13.md`.
+This research project added two things on top of the original UAVSim: importing a custom drone frame from a CAD file, and a flight model closer to a real PX4 quadcopter. The work is in `main`. Project notes are in `docs/dev/`, `DEVLOG.md`, `docs/specs/real-flight-physics-spec.md` and `docs/flight-audit-2026-10-13.md`.
 
 ### Custom Drone Frame Import
 
@@ -220,21 +220,21 @@ The mass numbers come from a small Python service:
 
 Unity then swaps the default drone body for the STL mesh. It sets the `Rigidbody` centre of mass, inertia tensor and inertia rotation from the reply. It moves the propellers to the motor positions. `CustomFrameLoader.cs` does this work.
 
-If anything fails, Unity logs a clear reason and flies the default drone. Failures include the service being down, a bad STL and an invalid motor layout. The wire protocol is fixed; see `.claude/rules/custom-frame-import.md` for its exact layout. For the step-by-step check, see [Visual Check: Drone and Propellers](#visual-check-drone-and-propellers).
+If anything fails, Unity logs a clear reason and flies the default drone. Failures include the service being down, a bad STL and an invalid motor layout. The wire protocol is fixed; see `docs/dev/custom-frame-import.md` for its exact layout. For the step-by-step check, see [Visual Check: Drone and Propellers](#visual-check-drone-and-propellers).
 
 A cube of known size and density was checked against hand arithmetic for mass, centre of mass and inertia. They matched.
 
 ### Real Flight Physics
 
-The original flight model reacted almost instantly. The new model follows PX4 v1.17.0 and applies to every drone, including the default one. It was built in phases 0 to 6. The plan is in `.plans/real-flight-physics-spec.md`; phase 6 has its own plan, named below.
+The original flight model reacted almost instantly. The new model follows PX4 v1.17.0 and applies to every drone, including the default one. It was built in phases 0 to 6. The plan is in `docs/specs/real-flight-physics-spec.md`; phase 6 has its own plan, named below.
 
 - **Config:** PX4 parameters from the real drone are in `UAVSim/Assets/StreamingAssets/Flight/uav-neo.params`. `tools/extract-px4-params.py` makes the file from QGroundControl `.tlog` files. Sim-only values are in `flight-sim.json`. `FlightConfig.cs` reads both. Only the real drone's behaviour limits are used, not its hardware.
 - **Attitude and rate control:** PX4's attitude and rate loops and control allocation, run at 250 Hz inside `Flight.cs`. Gains are PX4 stock values, except the roll and pitch attitude gains, which are the real drone's 6.5.
 - **Motors:** each motor is sized so the drone hovers at `MPC_THR_HOVER`. Each has a first-order lag and pushes at its own position, so the centre of mass and motor layout matter.
 - **Position control:** PX4 velocity, position and vertical loops. Released sticks brake by tilting, then hold position. The keyboard and controller fly PX4 POSCTL. `send_pcmd` keeps its existing tilt meaning.
 - **Takeoff and landing:** a physics takeoff to 3 m from the keyboard or controller and 1 m from Python, and a landing at 0.6 m/s with a land detector. Motors spin down on disarm. Custom frames get a convex `MeshCollider` for ground contact.
-- **Keyboard flight (phase 6, 2026-11-22):** the keyboard and controller fly PX4's acceleration-based position mode (`MPC_POS_MODE` 4), as the real drone does. Top speed is 10 m/s × MaxSpeed: 5 m/s at the default 0.5, 10 m/s at full. The drone leans at most 15° on every path (the real drone's `MPC_MAN_TILT_MAX`), including `send_pcmd`. A 180° turn at 5 m/s reverses the drone's direction in about 4 s. Rotor drag (PX4 Gazebo x500 coefficient) slows the drone at speed. The plan is in `.plans/posctl-yaw-reversal-spec.md`.
-- **Flight tuning sliders (2026-12-14):** max tilt, acceleration (`MPC_ACC_HOR`) and inertia × in the Settings pane, for keyboard/controller flight only (see [Flight Tuning Sliders](#flight-tuning-sliders)). `Drone/FlightTuning.cs` is the one place `Flight` reads them. Each slider only scales a real PX4 or physical value. The plan is in `.plans/flight-tuning-settings-spec.md`.
+- **Keyboard flight (phase 6, 2026-11-22):** the keyboard and controller fly PX4's acceleration-based position mode (`MPC_POS_MODE` 4), as the real drone does. Top speed is 10 m/s × MaxSpeed: 5 m/s at the default 0.5, 10 m/s at full. The drone leans at most 15° on every path (the real drone's `MPC_MAN_TILT_MAX`), including `send_pcmd`. A 180° turn at 5 m/s reverses the drone's direction in about 4 s. Rotor drag (PX4 Gazebo x500 coefficient) slows the drone at speed. The plan is in `docs/specs/posctl-yaw-reversal-spec.md`.
+- **Flight tuning sliders (2026-12-14):** max tilt, acceleration (`MPC_ACC_HOR`) and inertia × in the Settings pane, for keyboard/controller flight only (see [Flight Tuning Sliders](#flight-tuning-sliders)). `Drone/FlightTuning.cs` is the one place `Flight` reads them. Each slider only scales a real PX4 or physical value. The plan is in `docs/specs/flight-tuning-settings-spec.md`.
 - **Drag and stability:** quadratic drag per body axis, sized from the frame's bounds. A warning appears if the frame's control authority is outside the tested band or the rate error oscillates. `FrameStabilityEstimate.cs` gives an estimate at Build Drone.
 
 Status: phases 0 to 3 are done. Phases 4 and 5 were approved on 2026-12-25.

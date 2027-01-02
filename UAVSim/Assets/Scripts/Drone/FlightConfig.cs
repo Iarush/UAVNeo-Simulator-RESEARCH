@@ -5,7 +5,7 @@ using System.IO;
 using UnityEngine;
 
 /// <summary>
-/// Flight-model configuration (spec: .plans/real-flight-physics-spec.md, section 4.1).
+/// Flight-model configuration.
 ///
 /// Two files in StreamingAssets/Flight, loaded once on first use:
 ///   - uav-neo.params: the real drone's PX4 parameters in QGC format, made from a QGroundControl
@@ -17,7 +17,7 @@ using UnityEngine;
 /// which hold the same values the committed files had when this was written.
 ///
 /// PX4 controller GAINS never come from the file: the real drone's tuned gains are hardware
-/// data (spec principle 1). <see cref="Px4StockGains"/> holds the PX4 v1.17.0 stock defaults.
+/// data. <see cref="Px4StockGains"/> holds the PX4 v1.17.0 stock defaults.
 /// </summary>
 public static class FlightConfig
 {
@@ -29,7 +29,7 @@ public static class FlightConfig
     /// Source (checked 2026-10-19): PX4-Autopilot tag v1.17.0,
     ///   src/modules/mc_rate_control/mc_rate_control_params.c (MC_*RATE_P/I/D/FF/K, MC_*_INT_LIM)
     ///   src/modules/mc_att_control/mc_att_control_params.c (MC_ROLL_P, MC_PITCH_P, MC_YAW_P).
-    /// Exception (owner decision 2026-10-20): MC_ROLL_P / MC_PITCH_P use the real drone's 6.5,
+    /// Exception: MC_ROLL_P / MC_PITCH_P use the real drone's 6.5,
     /// not stock 4.0. The real drone's tuned rate I/D/K are not used.
     /// </summary>
     public static class Px4StockGains
