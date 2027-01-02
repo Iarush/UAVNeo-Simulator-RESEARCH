@@ -1,6 +1,6 @@
 # Lab regression: gate labs and custom frames, 2026-12-25
 
-Runs what [lab-regression-2026-12-18.md](lab-regression-2026-12-18.md) left out: the gate labs, and every flight lab on custom frames. All runs are on the v1.1.0 Windows release build (from `e0eb96d`).
+Runs what [lab-regression-2026-12-18.md](lab-regression-2026-12-18.md) left out: the gate labs, and every flight lab on custom frames. All runs are on the v1.1.0 Windows release build (from `ae69611`).
 
 ## Summary
 
@@ -17,7 +17,7 @@ Runs what [lab-regression-2026-12-18.md](lab-regression-2026-12-18.md) left out:
 
 | | |
 |---|---|
-| Sim | `UAVSim_Windows_v1.1.0` player built from `e0eb96d` |
+| Sim | `UAVSim_Windows_v1.1.0` player built from `ae69611` |
 | Labs | `uav-neo-summer-course-labs` commit **`3ccb150`** (`_SIM_TILT_LIMIT` **0.75**), run from a scratch copy, not edited. The installed student tree still has 0.5; it was not used or changed. The flight-lab solution files are the same in both; the tilt limit is the difference that affects flight |
 | Python | Windows CPython 3.9.25 with the student packages, over loopback, as on 12-18 |
 | Input | Hand-automation of the UAVSim window: menu, import panel, keyboard flight, Enter for START. The level was restarted before every lab |
