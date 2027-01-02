@@ -6,8 +6,8 @@ using UnityEngine.TestTools;
 namespace UAVSim.Tests.PlayMode
 {
     /// <summary>
-    /// Phase 3 of .plans/real-flight-physics-spec.md: the keyboard/controller path (PX4 position
-    /// mode). Since phase 6 (.plans/posctl-yaw-reversal-spec.md) these run with MPC_POS_MODE forced
+    /// The keyboard/controller path (PX4 position
+    /// mode). These run with MPC_POS_MODE forced
     /// to 3, the smoothed-velocity fallback; mode 4 is tested in FlightYawReversalTests.cs.
     /// Uses the flight harness in FlightMotorTests.cs.
     /// </summary>
@@ -16,7 +16,7 @@ namespace UAVSim.Tests.PlayMode
         private static float KeyboardMaxSpeed() => (float)GameType("Flight").GetField("KeyboardMaxSpeed").GetRawConstantValue();
 
         /// <summary>
-        /// Keyboard speeds reach 10 m/s (30 m/s before phase 6), so these tests cover tens of metres and
+        /// Keyboard speeds reach 10 m/s, so these tests cover tens of metres and
         /// would hit the level. Every collider except the drone's is turned off so they measure flight, not crashes.
         /// </summary>
         private void ClearSky()
@@ -126,7 +126,7 @@ namespace UAVSim.Tests.PlayMode
             Set(flight, "ForwardSpeed", 0f);
             yield return FastSteps(300);
 
-            // Since phase 4 the takeoff stops at 1 m, where a scene object about 14 m ahead blocks
+            // The takeoff stops at 1 m, where a scene object about 14 m ahead blocks
             // the keyboard leg; climb to about the old 7.5 m launch height first. A wall about 39 m
             // ahead still ends the leg, so the steady speed is measured over steps 200-300, by
             // which time the speed has settled (it reaches the target at about step 120).

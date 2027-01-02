@@ -1,9 +1,9 @@
 using UnityEngine;
 
 /// <summary>
-/// The student's flight-tuning sliders (.plans/flight-tuning-settings-spec.md), as Flight reads them:
+/// The student's flight-tuning sliders, as Flight reads them:
 /// max tilt, horizontal acceleration and an inertia multiplier. (A drag multiplier was built and
-/// removed by the owner on 2026-12-14: in keyboard flight PX4 compensates drag, so it did not shorten
+/// removed: in keyboard flight PX4 compensates drag, so it did not shorten
 /// the coast. Drag stays at its physical value.)
 /// This is the one seam between the saved Settings and the flight model:
 /// <list type="bullet">
@@ -12,7 +12,7 @@ using UnityEngine;
 /// (its static constructor reads PlayerPrefs) never changes the flight by itself.</item>
 /// <item>Flight applies these values only while keyboard/controller flies (ControlMode.PosCtl), at
 /// Start() and at each ControlMode switch. send_pcmd (labs, autograder, races) always flies the PX4
-/// defaults (owner decision 2026-12-13).</item>
+/// defaults.</item>
 /// <item>PlayMode tests call <see cref="ResetToDefaults"/> in their set-up, so a value saved in
 /// PlayerPrefs on this machine cannot change a test result.</item>
 /// </list>
@@ -22,7 +22,7 @@ using UnityEngine;
 /// </summary>
 public static class FlightTuning
 {
-    // Ranges (owner 2026-12-13, plan section 7 Q1).
+    // Slider ranges.
     public const float TiltMinDeg = 10f, TiltMaxDeg = 45f;
     public const float AccHorMin = 1f, AccHorMax = 8f;
     public const float InertiaScaleMin = 0.5f, InertiaScaleMax = 2f;

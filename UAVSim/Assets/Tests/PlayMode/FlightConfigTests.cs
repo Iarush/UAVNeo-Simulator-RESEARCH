@@ -11,7 +11,7 @@ using UnityEngine.TestTools;
 namespace UAVSim.Tests.PlayMode
 {
     /// <summary>
-    /// Phase 0 of .plans/real-flight-physics-spec.md: FlightConfig loads both flight files, every
+    /// FlightConfig loads both flight files, every
     /// required key is present, a missing file falls back with one error, and the PX4 controller
     /// gains are the built-in stock defaults whatever the params file says.
     /// FlightConfig lives in Assembly-CSharp, so it is reached by reflection.

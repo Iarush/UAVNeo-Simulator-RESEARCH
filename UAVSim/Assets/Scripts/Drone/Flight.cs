@@ -8,21 +8,21 @@ using UnityEngine;
 /// https://wilselby.com/research/arducopter/modeling/
 ///
 /// Implements:
-///   - 4-motor model (spec .plans/real-flight-physics-spec.md, phase 1): motors auto-sized to
+///   - 4-motor model: motors auto-sized to
 ///     hover at MPC_THR_HOVER, first-order spin-up/down lag (sub-stepped), each motor's thrust
 ///     applied at its own position, yaw reaction KM * thrust per motor
 ///   - Allocation from the frame's real motor positions about the centre of mass
 ///   - Translational dynamics: gravity + thrust (rotated to global frame) + aerodynamic drag
 ///   - Rotational dynamics: motor torques + propeller gyroscopic effects
 ///     (rigid-body gyroscopic term wxIw is handled by Unity's Rigidbody inertia tensor)
-///   - PX4 v1.17.0 attitude and rate loops, allocation with MC_AIRMODE 0 desaturation (phase 1)
-///   - PX4 velocity/position loops (phase 2): with no horizontal input the drone brakes by
+///   - PX4 v1.17.0 attitude and rate loops, allocation with MC_AIRMODE 0 desaturation
+///   - PX4 velocity/position loops: with no horizontal input the drone brakes by
 ///     tilting (velocity setpoint ramped to zero at MPC_ACC_HOR) and then holds position;
 ///     altitude hold through the PX4 vertical loop. Nothing writes the velocity in flight.
-///   - Arm/disarm (phase 4): physics takeoff at min(MPC_TKO_SPEED, MPC_Z_VEL_MAX_UP) to
+///   - Arm/disarm: physics takeoff at min(MPC_TKO_SPEED, MPC_Z_VEL_MAX_UP) to
 ///     launchHeight; landing at min(MPC_LAND_SPEED, MPC_Z_VEL_MAX_DN) with a land detector;
 ///     motors spin up and down through the lag model
-///   - Phase 6 (.plans/posctl-yaw-reversal-spec.md): keyboard POSCTL runs PX4 MPC_POS_MODE 4
+///   - Keyboard POSCTL runs PX4 MPC_POS_MODE 4
 ///     (StickAccelerationXY.cs) or, with MPC_POS_MODE 3, the smoothed-velocity ramp; tilt limited
 ///     to MPC_MAN_TILT_MAX (15 deg) on every path; rotor drag per motor (PX4 Gazebo x500 coefficient)
 ///
@@ -50,7 +50,7 @@ public class Flight : DroneModule
     private float armLength = 0.16f;
 
     // --------- Motor / Propeller Model ---------
-    // Spec: .plans/real-flight-physics-spec.md, section 4.2. Every frame's motors are auto-sized
+    // Every frame's motors are auto-sized
     // so it hovers at MPC_THR_HOVER: Tmax = m*g / (4 * MPC_THR_HOVER) per motor.
 
     /// <summary>Maximum thrust of one motor (N), set per frame in Start().</summary>
@@ -107,7 +107,7 @@ public class Flight : DroneModule
 
     // --------- Aerodynamic Drag ---------
 
-    // Spec 4.2 item 6: per body axis F = -1/2 * rho * Cd * A_axis * |v_axis| * v_axis, with
+    // Per body axis F = -1/2 * rho * Cd * A_axis * |v_axis| * v_axis, with
     // A_axis = projected bounds area x dragFillFactor (flight-sim.json), set per frame in Start().
 
     /// <summary>Air density at sea level (kg/m^3).</summary>
@@ -125,7 +125,7 @@ public class Flight : DroneModule
     private float angularDragCoeff = 0.005f;
 
     /// <summary>
-    /// Rotor drag (spec .plans/posctl-yaw-reversal-spec.md D8), Gazebo MulticopterMotorModel form:
+    /// Rotor drag, Gazebo MulticopterMotorModel form:
     /// per rotor F = -|omega| * c * v_perp, with v_perp the airflow at the rotor across its axis.
     /// c in this sim's units (N per rad/s per m/s), converted per frame in ConfigureMotors from the
     /// PX4 x500 coefficient so the force at a given thrust and airspeed matches it.
@@ -170,7 +170,7 @@ public class Flight : DroneModule
     /// <summary>PX4 ControlAllocationSequentialDesaturation: extra yaw headroom.</summary>
     private const float MinimumYawMargin = 0.15f;
 
-    // --------- PX4 velocity and position loops (spec phase 2) ---------
+    // --------- PX4 velocity and position loops ---------
     // PX4 v1.17.0 src/modules/mc_pos_control/PositionControl/PositionControl.cpp. The MPC_* values
     // come from the real drone's params file (they equal the PX4 defaults). World axes: y is up.
 
@@ -180,18 +180,18 @@ public class Flight : DroneModule
 
     /// <summary>
     /// MPC_TILTMAX_AIR (rad), loaded but not used: real PX4 POSCTL limits the velocity loop to it
-    /// (45 deg), but the owner chose MPC_MAN_TILT_MAX (15 deg) for every path (2026-11-22, spec
-    /// .plans/posctl-yaw-reversal-spec.md D6). <see cref="tiltMax"/> holds that value.
+    /// (45 deg), but the sim uses MPC_MAN_TILT_MAX (15 deg) on every path.
+    /// <see cref="tiltMax"/> holds that value.
     /// </summary>
     private float tiltMaxAir;
 
-    /// <summary>MPC_MAN_TILT_MAX (deg): the send_pcmd combined-tilt clamp (D7), never changed by the
+    /// <summary>MPC_MAN_TILT_MAX (deg): the send_pcmd combined-tilt clamp, never changed by the
     /// tilt slider. tiltMax is the same in rad unless keyboard flight uses a tilt slider value.</summary>
     private float manTiltMaxDeg = 15f;
 
-    // --------- Flight-tuning sliders (FlightTuning, .plans/flight-tuning-settings-spec.md) ---------
+    // --------- Flight-tuning sliders (FlightTuning) ---------
     // The unscaled values, read once in Start(); ApplyTuning() derives tiltMax, accHor and the
-    // inertia from them for the current ControlMode. Drag is not tuned (owner 2026-12-14).
+    // inertia from them for the current ControlMode. Drag is not tuned.
 
     private bool tuningConfigured;
     private float accHorPx4;          // MPC_ACC_HOR
@@ -231,7 +231,7 @@ public class Flight : DroneModule
     /// <summary>
     /// Keyboard speed (m/s) at 1.0 x MaxSpeed. Replaces the real drone's MPC_VEL_MANUAL (1 m/s),
     /// which felt too slow to fly by hand. 10 m/s gives 5 m/s at the default MaxSpeed 0.5, about
-    /// the top speed the owner flies the real Neo at (owner 2026-11-22; was 30 m/s from 2026-10-20).
+    /// the top speed the real Neo is flown at.
     /// In MPC_POS_MODE 4 it stands in for MPC_VEL_MANUAL in every StickAccelerationXY formula.
     /// </summary>
     public const float KeyboardMaxSpeed = 10f;
@@ -258,7 +258,7 @@ public class Flight : DroneModule
 
     /// <summary>
     /// Keyboard climb/descent rate (m/s) at 1.0 x MaxSpeed. Replaces the real drone's
-    /// MPC_Z_VEL_MAX_UP/DN (0.6 m/s), which felt too slow to fly by hand (owner 2026-10-20).
+    /// MPC_Z_VEL_MAX_UP/DN (0.6 m/s), which felt too slow to fly by hand.
     /// </summary>
     public const float KeyboardMaxClimbRate = 10f;
 
@@ -298,7 +298,7 @@ public class Flight : DroneModule
     /// </summary>
     private const float maxTiltCompensation = 1.15f;
 
-    // --------- Takeoff and landing (spec phase 4, section 4.5) ---------
+    // --------- Takeoff and landing ---------
 
     /// <summary>Height above the ground (m) the takeoff climbs to (flight-sim.json launchHeight).</summary>
     private float launchAltitude = 1.0f;
@@ -357,7 +357,7 @@ public class Flight : DroneModule
     public float YawSpeed { get; set; } = 0;
 
     /// <summary>
-    /// Who is flying (spec section 4.4). Pcmd: Python send_pcmd, tilt meaning. PosCtl:
+    /// Who is flying. Pcmd: Python send_pcmd, tilt meaning. PosCtl:
     /// keyboard/controller, PX4 position mode (sticks command velocity, release brakes and holds).
     /// </summary>
     public enum ControlMode { Pcmd, PosCtl }
@@ -864,7 +864,7 @@ public class Flight : DroneModule
             this.holding = false;
             this.positionLocked = false;
             this.velIntegral.x = this.velIntegral.z = 0f;
-            // send_pcmd meaning unchanged; the combined tilt is clamped at MPC_MAN_TILT_MAX (D7).
+            // send_pcmd meaning unchanged; the combined tilt is clamped at MPC_MAN_TILT_MAX.
             Vector2 tilt = PcmdTiltSetpoint(this.ForwardSpeed, this.StrafeSpeed, maxTiltAngle, scale, this.manTiltMaxDeg);
             attitudeSetpoint = Quaternion.Euler(tilt.x, yawSetpoint, tilt.y);
             this.velocitySetpointFeedback = new Vector2(float.NaN, float.NaN);
@@ -880,7 +880,7 @@ public class Flight : DroneModule
                 if (this.stickAcceleration == null)
                     ActivateStickAcceleration(horizontalVelocity);
                 StickAccelerationXY sticks = this.stickAcceleration;
-                // D5: KeyboardMaxSpeed x MaxSpeed stands in for MPC_VEL_MANUAL.
+                // KeyboardMaxSpeed x MaxSpeed stands in for MPC_VEL_MANUAL.
                 sticks.VelocityScale = Mathf.Max(this.velManual * scale, MinStickVelocityScale);
                 sticks.TiltLimit = this.tiltMax;
                 sticks.Gravity = gravity;
@@ -915,7 +915,7 @@ public class Flight : DroneModule
                 // up and dies away at MPC_JERK_MAX, so the drone tilts in and out smoothly instead of
                 // stepping. The wanted acceleration shrinks near the target so the setpoint lands on it.
                 Vector2 setpointError = velocityTarget - this.brakeVelocitySetpoint;
-                // MPC_ACC_HOR_MAX for speeding up, turning and braking (owner 2026-10-20: MPC_ACC_HOR felt sluggish).
+                // MPC_ACC_HOR_MAX for speeding up, turning and braking (MPC_ACC_HOR felt sluggish).
                 float rampAcceleration = this.accHorMax;
                 Vector2 wantedAcceleration = setpointError.normalized * Mathf.Min(rampAcceleration,Mathf.Sqrt(2f * this.jerkMax * setpointError.magnitude));
                 this.setpointAcceleration = Vector2.MoveTowards(this.setpointAcceleration, wantedAcceleration, this.jerkMax * dt);
@@ -984,7 +984,7 @@ public class Flight : DroneModule
             // acceleration (tilt limit, thrust limits), the integrator input is reduced by
             // 2/MPC_XY_VEL_P_ACC x the shortfall. Replaces the earlier clamp of the integral at
             // g*tan(tilt limit), which PX4 does not have and which wound up once the 15 deg limit
-            // made saturation common (phase 6, DEVLOG 2026-11-22).
+            // made saturation common.
             Vector2 produced = new Vector2(arwBodyUp.x, arwBodyUp.z) * (desiredTotalThrust / mass);
             Vector2 integralInput = arwVelocityError;
             if (arwAccelerationSetpoint.sqrMagnitude > produced.sqrMagnitude)
@@ -1450,7 +1450,7 @@ public class Flight : DroneModule
     /// <summary>
     /// send_pcmd tilt (deg): pitch = forward x pcmdMaxTiltDeg x MaxSpeed, roll = -strafe x the same,
     /// as before; the combined tilt (the length of (pitch, roll)) is clamped at
-    /// <paramref name="limitDeg"/> keeping its direction (spec D7). Below the limit the result is
+    /// <paramref name="limitDeg"/> keeping its direction. Below the limit the result is
     /// exactly the old formula.
     /// </summary>
     public static Vector2 PcmdTiltSetpoint(float forward, float strafe, float maxTiltDeg, float scale, float limitDeg)
@@ -1482,7 +1482,7 @@ public class Flight : DroneModule
         this.motorThrustMax = this.rBody.mass * Physics.gravity.magnitude / (4f * hover);
         this.kf = this.motorThrustMax / (motorSpeedMax * motorSpeedMax);
 
-        // Rotor drag (D8): the x500 coefficient c is per rad/s of ITS motor (kf_x500). The same
+        // Rotor drag: the x500 coefficient c is per rad/s of ITS motor (kf_x500). The same
         // thrust T spins this sim's motor at sqrt(T/kf) instead of sqrt(T/kf_x500), so
         // c_sim = c * sqrt(kf / kf_x500) gives the same force at the same thrust and airspeed.
         float rotorDragSource = FlightConfig.Sim("rotorDragCoeff");
@@ -1650,7 +1650,7 @@ public class Flight : DroneModule
         return angle;
     }
 
-    #region Drag and stability warning (spec 4.2 item 6, 4.7)
+    #region Drag and stability warning
 
     /// <summary>Drag area per body axis (m^2): x = side, y = top, z = front.</summary>
     public Vector3 DragArea => this.dragArea;
@@ -1784,7 +1784,7 @@ public class Flight : DroneModule
 
     /// <summary>
     /// Checks an authority against the stability band in flight-sim.json (roll/pitch and yaw
-    /// ranges, measured by the phase 5 sweep). Null when inside, else which axes are out.
+    /// ranges, measured by the Sweep test). Null when inside, else which axes are out.
     /// </summary>
     public static string DescribeAuthorityProblem(Vector3 authority)
     {
@@ -1802,7 +1802,7 @@ public class Flight : DroneModule
         return problems.Count == 0 ? null : string.Join(", ", problems);
     }
 
-    /// <summary>Spec 4.7: warn in flight when this frame's authority is outside the band.</summary>
+    /// <summary>Warn in flight when this frame's authority is outside the band.</summary>
     private void CheckControlAuthority()
     {
         this.StabilityWarning = null;
@@ -1829,7 +1829,7 @@ public class Flight : DroneModule
     private bool oscillationWarned;
 
     /// <summary>
-    /// Spec 4.7: sustained attitude oscillation = the rate error keeps changing sign, beyond
+    /// Sustained attitude oscillation = the rate error keeps changing sign, beyond
     /// OscillationRateError, at least every OscillationMaxHalfPeriod for OscillationWarnTime.
     /// </summary>
     private void DetectOscillation(Vector3 rateError)
@@ -1887,7 +1887,7 @@ public class Flight : DroneModule
     }
 
     /// <summary>
-    /// Applies the flight-tuning sliders for the current ControlMode (owner decision 2026-12-13):
+    /// Applies the flight-tuning sliders for the current ControlMode:
     /// keyboard/controller (PosCtl) flies FlightTuning, send_pcmd always flies the PX4 defaults.
     /// Runs at Start() and at each ControlMode switch, never per frame. Each knob only scales a real
     /// PX4 or physical value: no velocity writes, no extra forces. The send_pcmd combined-tilt clamp
@@ -1947,7 +1947,7 @@ public class Flight : DroneModule
         this.zVelMaxUp = FlightConfig.Px4("MPC_Z_VEL_MAX_UP");
         this.zVelMaxDown = FlightConfig.Px4("MPC_Z_VEL_MAX_DN");
         this.accHor = FlightConfig.Px4("MPC_ACC_HOR");
-        // D6 (owner 2026-11-22): MPC_MAN_TILT_MAX (15 deg) on every path, a deliberate deviation from
+        // MPC_MAN_TILT_MAX (15 deg) on every path, a deliberate deviation from
         // PX4 POSCTL, whose velocity loop uses MPC_TILTMAX_AIR (45 deg). See tiltMaxAir.
         this.tiltMaxAir = FlightConfig.Px4("MPC_TILTMAX_AIR") * Mathf.Deg2Rad;
         this.manTiltMaxDeg = FlightConfig.Px4("MPC_MAN_TILT_MAX");

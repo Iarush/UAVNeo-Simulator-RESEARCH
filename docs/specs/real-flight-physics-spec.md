@@ -1,7 +1,7 @@
 # Real Flight Physics: Spec
 
 Status: **built, all phases approved** (phases 4 and 5 on 2026-12-25). Written 2026-10-19 after an interview with the project owner.
-Every `Flight.cs` change in this spec still needs the owner's approval before it is applied (CLAUDE.md rule).
+Every `Flight.cs` change in this spec still needs the owner's approval before it is applied (project-notes rule).
 
 ## 1. Goal
 
@@ -30,14 +30,14 @@ After this work:
 2. **Do not change the labs or the meaning of `send_pcmd`.** Instructors designed the labs around today's
    command meaning. Only the physics underneath changes, so timing becomes real (tilting and stopping take
    longer). Labs are a separate, later step.
-3. **Every phase has built-in tests that an agent runs through Unity MCP** and must pass before the owner
+3. **Every phase has built-in tests that run through Unity MCP** and must pass before the owner
    approves the phase.
 
 ## 2. Decisions from the interview
 
 | Topic | Decision |
 |---|---|
-| Scope | All drones, including the default drone and all lab modules. This replaces the CLAUDE.md done-item "Default drone … behave exactly as before" for flight feel. |
+| Scope | All drones, including the default drone and all lab modules. This replaces the done-item "Default drone … behave exactly as before" for flight feel. |
 | Motor thrust for any frame | **Auto-size:** each motor's maximum thrust = frame weight ÷ (4 × `MPC_THR_HOVER`). With `MPC_THR_HOVER = 0.5`, total maximum thrust = 2 × weight, and the drone hovers at 50% throttle. No new UI. |
 | Inner-loop gains | **PX4 stock defaults** (v1.17.0), not the program drone's tuned values. The student PID labs tune the student's own controller in Python, not these. |
 | Frame that is unstable with stock gains | Fly it anyway (realistic). Warn on the **import panel status at Build Drone** and as an **in-flight HUD message**. |
@@ -50,12 +50,12 @@ After this work:
 | Braking | **Only by tilting**, as in PX4 position hold: the drone stops and holds, but not instantly. All brake forces and velocity "snaps" are removed. |
 | Takeoff | **Physics takeoff** at the real climb rate to a **lower target height** (1.0 m, matching `neo_lab.DEFAULT_LAUNCH_HEIGHT`). Labs fly at 0.5–1.0 m, so the old 7.5 m launch is not needed. |
 | Drag | **Scaled from the frame's size** (projected area from the mesh), times generic coefficients. |
-| Custom frame ground contact | **Convex `MeshCollider`** from the imported mesh (changes a CLAUDE.md rule; see §9). |
+| Custom frame ground contact | **Convex `MeshCollider`** from the imported mesh (changes a project-notes rule; see §9). |
 | Sensor noise / estimator lag | **Out of scope**; listed as a follow-up. |
 | Audit bugs (mirrored sign tables, wrong `MotorHealth` index) | **Fixed in phase 1.** |
-| Delivery | **Phases**, each with agent-run tests and an owner approval. |
+| Delivery | **Phases**, each with its own tests. |
 | Test runner | **Unity MCP only.** |
-| Lab regression report | **Included.** The agent runs it if a Windows Python environment for the labs exists; otherwise the owner runs the listed commands. |
+| Lab regression report | **Included.** Run it if a Windows Python environment for the labs exists; otherwise the owner runs the listed commands. |
 
 ## 3. Background
 
@@ -173,7 +173,7 @@ All values per frame, computed in `Flight.Start()` after mass properties are app
    else `τ_down`. `u` is PX4's normalised motor command (0–1, linear because `THR_MDL_FAC = 0`).
 4. **Forces.** Each motor: `AddForceAtPosition(T_i · up, motorWorldPos_i)`. Yaw reaction:
    `AddRelativeTorque(±KM · T_i about up)`, with the spin direction from the corner (FL and BR clockwise, FR and
-   BL counter-clockwise, as in the CLAUDE.md visual check). Keep the propeller gyroscopic term.
+   BL counter-clockwise, as in the project notes visual check). Keep the propeller gyroscopic term.
 5. **Crash damage.** Multiplies each motor's `u` by `MotorHealth` for **that corner**. `CrashSystem.DetachArmGroup`
    is changed to index by motor corner (fixes audit finding 4).
 6. **Drag.** Per body axis: `F = −½ · ρ · Cd · A_axis · |v_axis| · v_axis`, with ρ = 1.225 kg/m³ and
@@ -325,7 +325,7 @@ Each phase: implement → run its tests through Unity MCP → run the hover regr
 
 ### Phase 6: POSCTL yaw reversal, 15° tilt limit and rotor drag (added 2026-11-22)
 
-Spec: **`.plans/posctl-yaw-reversal-spec.md`** (owner interview 2026-11-22; run to the end without approval
+Spec: **`docs/specs/posctl-yaw-reversal-spec.md`** (2026-11-22; run to the end without approval
 stops). The owner reported that the keyboard drone keeps flying the old way for a long time after a 180° yaw.
 
 - Phase 0 measured today's code first: the mode-3 setpoint ramp, capped at `MPC_ACC_HOR_MAX`, was the limit,
@@ -347,7 +347,7 @@ tilt limit `MPC_TILTMAX_AIR`. It also takes "rotor drag" off the §8 out-of-scop
   `Main`, fill the `CustomFrameLoader` statics, call `MainMenu.BeginSimulation`.
 - Tests that need the mass service report **Ignored** when it is down, as `Drone7InchTests` does.
 - New fixtures go in `Fixtures~/` with the script that generates them.
-- The agent runs tests **through Unity MCP** (Editor open) and pastes the summary (pass/fail/ignored counts and
+- Run tests **through Unity MCP** (Editor open) and paste the summary (pass/fail/ignored counts and
   failing names) into the DEVLOG entry.
 - Every test prints its measured values, not only pass/fail, so that the DEVLOG can record them.
 
@@ -361,7 +361,7 @@ tilt limit `MPC_TILTMAX_AIR`. It also takes "rotor drag" off the §8 out-of-scop
 3. Write `docs/lab-regression-<date>.md`: one row per lab, columns before / after / note; highlight labs that
    passed before and fail now.
 
-**Who runs it:** the agent, if a Windows Python environment with the lab dependencies (the `drone-student`
+**Who runs it:** the developer, if a Windows Python environment with the lab dependencies (the `drone-student`
 library, `numpy`, `opencv-python`) exists, starting the sim through Unity MCP. Otherwise the plan step stops and
 gives the owner the exact commands.
 
@@ -376,7 +376,7 @@ gives the owner the exact commands.
 
 ## 9. Documentation updates (part of the phases)
 
-- CLAUDE.md:
+- The project notes:
   - the done-item "Default (non-custom) drone and all existing lab modules behave exactly as before" → "Lab code
     and `send_pcmd` meaning unchanged; flight timing is realistic for all drones (see this spec)";
   - "EXPLICITLY NOT BUILDING: … `MeshCollider`" → allow a convex `MeshCollider` for physics contact (preview
