@@ -12,7 +12,7 @@ paths:
 
 # Flight model
 
-`Flight.cs` ports PX4 v1.17.0's attitude, rate, velocity and position loops plus control allocation, sub-stepped at 250 Hz inside the 0.02 s physics step. Specs: `.plans/real-flight-physics-spec.md`, `.plans/posctl-yaw-reversal-spec.md`, `.plans/flight-tuning-settings-spec.md`. Measurements are in `DEVLOG.md` under the matching phase.
+`Flight.cs` ports PX4 v1.17.0's attitude, rate, velocity and position loops plus control allocation, sub-stepped at 250 Hz inside the 0.02 s physics step. Specs: `docs/specs/real-flight-physics-spec.md`, `docs/specs/posctl-yaw-reversal-spec.md`, `docs/specs/flight-tuning-settings-spec.md`. Measurements are in `DEVLOG.md` under the matching phase.
 
 ## Configuration
 
@@ -66,4 +66,4 @@ The Settings pane has max tilt (10–45°, default 15), horizontal acceleration 
 
 ## Older documents
 
-`docs/flight-audit-2026-10-13.md` and `docs/handoff-flight-fixes.md` describe the controller before the PX4 port. The inertia gain scaling they discuss is gone. Their unapplied drafts (Fix 2 and section 7) were written against that code and still need owner approval.
+`docs/flight-audit-2026-10-13.md` describes the controller before the PX4 port. The inertia gain scaling they discuss is gone. Their unapplied drafts (Fix 2 and section 7) were written against that code and still need owner approval.

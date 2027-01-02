@@ -1,7 +1,7 @@
 # Flight.cs audit (task A), 2026-10-13
 
 Read-only audit of `UAVSim/Assets/Scripts/Drone/Flight.cs` (927 lines), done against
-the plan in `docs/handoff-flight-audit-and-motor-corners.md`. **No code was changed.**
+the audit plan. **No code was changed.**
 Every fix below needs the user's approval first, because `Flight.cs` flies every drone
 in every lab.
 
@@ -15,7 +15,7 @@ in every lab.
   inertia as applied to the `Rigidbody`; kick tests on the default drone; and step-by-step
   traces of two light custom frames (finding 1). Probes were temporary components added
   at runtime. No project file was changed. The symmetric-quad hover test (task B) was run
-  by another session ("X quadrotor test"). Its results are summarised under "Hover test
+  separately ("X quadrotor test"). Its results are summarised under "Hover test
   (task B)" below.
 - **Offline replica:** `tools/flight-audit/flight_loop_replica.py` copies the roll/pitch,
   yaw and altitude loops from `Flight.cs` and integrates them the way PhysX does
@@ -42,7 +42,7 @@ realism. **OK** = checked and correct. **UNKNOWN** = not settled.
 ### 1. BUG: light frames are unstable at the 50 Hz physics rate and climb away (confirmed in Unity) — FIXED 2026-10-14
 
 **This explains the "keeps climbing" symptom.** Fixed by scaling the attitude gains by
-inertia (Fix 1 of `docs/handoff-flight-fixes.md`); see "Fix applied" at the end of this
+inertia (Fix 1); see "Fix applied" at the end of this
 finding. Fix 2 (yaw lowest priority) was not applied.
 
 The gains are fixed (`Kp_rp = 10`, `Kd_rp = 0.06`, `Kp_yaw = 0.55`; `:123-132`) and do
@@ -107,7 +107,7 @@ thrust that altitude hold did not ask for. For example, scale the yaw command do
 when a motor would go negative; real flight controllers give yaw the lowest priority. A
 bad frame would then spin or wobble in place instead of rocketing upward.
 
-**Fix applied (2026-10-14, user-approved, Fix 1 only).** `Flight.cs` now multiplies each
+**Fix applied (2026-10-14, Fix 1 only).** `Flight.cs` now multiplies each
 axis's commanded torque by (body-axis inertia ÷ stock inertia 0.003 / 0.006 / 0.003):
 fields `pitchGainScale` / `yawGainScale` / `rollGainScale`, set in `Start()` from
 `Ixx/Iyy/Izz` and `customInertiaRotation` via `BodyAxisInertia` (diagonal of
@@ -176,7 +176,7 @@ response that settles quickly.
   forces feel) and **inertia** (response to the fixed gains). The service's COM only
   moves the pivot for collisions.
 
-**Confirmed in Unity by the task B session:** with the battery moved to CAD (0.1, 0, 0),
+**Confirmed in Unity in the hover test:** with the battery moved to CAD (0.1, 0, 0),
 `rb.centerOfMass` = (0.0294, 0, 0), yet the frame hovered dead level with all four motors
 at exactly 675.76 rad/s (0.000% spread). A real quad would need about a 20% speed spread
 to hold that offset.
@@ -265,7 +265,7 @@ for labs because the default drone (2 kg) is far below the limit.
   reset to the current height (`:617`). The replica gives a 0.046 m overshoot that then
   settles. This is not a steady climb.
 - Because launch ends anywhere within 0.5 m of the target and then holds the current
-  height, the drone settles short of the logged target. The task B session saw about
+  height, the drone settles short of the logged target. The hover test saw about
   0.54 m short every time (target 7.9 m, hover about 7.36 m). This is expected, not
   drift.
 - UNKNOWN: `rBody.Move` on a non-kinematic body, followed by setting `linearVelocity`
@@ -332,7 +332,7 @@ default drone keeps COM (0,0,0) and identity rotation, exactly as before `edc07f
   rate. Because of the clamp, the actual rate is lower, so velocity turns up to 16%
   faster than the body. An arcade-style simplification.
 
-## Hover test (task B), run by the "X quadrotor test" session
+## Hover test (task B), "X quadrotor test"
 
 20 s after `[Flight] Launch complete`, no input, in Unity:
 
@@ -342,7 +342,7 @@ default drone keeps COM (0,0,0) and identity rotation, exactly as before `edc07f
   732.97 rad/s, both exactly √(m·g/4/kf).
 - So a symmetric X-quad whose inertia is above the finding 1 limits hovers perfectly.
 - `TestSetup` is `m_IsActive: 0` in the committed `Main.unity` (checked in the scene file
-  at HEAD), so the default route no longer falls back. CLAUDE.md's "still ACTIVE" is out
+  at HEAD), so the default route no longer falls back. The project notes' "still ACTIVE" is out
   of date.
 
 ## Climb symptom: what the audit says
@@ -352,7 +352,7 @@ default drone keeps COM (0,0,0) and identity rotation, exactly as before `edc07f
   within about 0.4 s of launch. The saturation rule (`:757-762`) then turns that into a
   runaway climb, even with the frame perfectly level (finding 1). The stock drone and
   the 1.7 kg cube quad are above both limits and hover perfectly.
-- **Correction to CLAUDE.md:** a NaN `armLength` would **not** cause a climb. NaN makes
+- **Correction to the project notes:** a NaN `armLength` would **not** cause a climb. NaN makes
   every `motorThrusts[i]` NaN. `Mathf.Max(NaN, 0f)` returns 0, because `NaN > 0` is
   false. So all four motors go to 0 rad/s and the drone **falls**.
 - Not checked: the inertia of the STL the student originally flew

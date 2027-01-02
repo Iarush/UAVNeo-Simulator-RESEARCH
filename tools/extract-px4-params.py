@@ -12,7 +12,7 @@ v1 (0xFE) or v2 (0xFD) packet. Only two messages are decoded, both CRC-checked:
 
 Logs are applied oldest first (by first timestamp), so the newest log's value wins.
 Logs from different vehicles (different AUTOPILOT_VERSION uid) are refused.
-Used by the sim's flight model (docs: .plans/real-flight-physics-spec.md, section 4.1).
+Used by the sim's flight model (see docs/specs/real-flight-physics-spec.md, section 4.1).
 """
 
 import struct

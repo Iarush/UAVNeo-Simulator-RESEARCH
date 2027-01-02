@@ -8,10 +8,10 @@ using UnityEngine.TestTools;
 namespace UAVSim.Tests.PlayMode
 {
     /// <summary>
-    /// .plans/flight-tuning-settings-spec.md: the three flight-tuning sliders (max tilt, MPC_ACC_HOR,
-    /// inertia x). The drag slider was removed by the owner on 2026-12-14 (PX4 position mode compensates
-    /// drag, so it did not shorten the coast); drag stays physical and is checked unscaled here. Keyboard/controller (PosCtl) flies them, send_pcmd always the PX4 defaults
-    /// (owner 2026-12-13); Flight re-applies them at each ControlMode switch. Uses the flight harness in
+    /// The three flight-tuning sliders (max tilt, MPC_ACC_HOR,
+    /// inertia x). The drag slider was removed (PX4 position mode compensates
+    /// drag, so it did not shorten the coast); drag stays physical and is checked unscaled here. Keyboard/controller (PosCtl) flies them, send_pcmd always the PX4 defaults;
+    /// Flight re-applies them at each ControlMode switch. Uses the flight harness in
     /// FlightMotorTests.cs. Category "Tuning".
     /// </summary>
     public partial class FlightMotorTests
@@ -44,7 +44,7 @@ namespace UAVSim.Tests.PlayMode
             && float.IsFinite(rb.linearVelocity.sqrMagnitude) && float.IsFinite(rb.angularVelocity.sqrMagnitude);
 
         // -------------------------------------------------------------------------------------
-        // Evidence 1 (part): at default sliders a ControlMode switch changes nothing, bit for bit.
+        // At default sliders a ControlMode switch changes nothing, bit for bit.
         // -------------------------------------------------------------------------------------
 
         private static readonly string[] TuningFields = { "tiltMax", "accHor", "dragCd", "rotorDragSim", "manTiltMaxDeg", "inertiaBody", "inertiaBodyInverse" };
@@ -81,7 +81,7 @@ namespace UAVSim.Tests.PlayMode
         }
 
         // -------------------------------------------------------------------------------------
-        // Evidence 5 and the coordinator's switch check: send_pcmd flies the defaults whatever is
+        // send_pcmd flies the defaults whatever is
         // saved; keyboard flies the sliders; switching mid-hover is safe.
         // -------------------------------------------------------------------------------------
 
@@ -154,7 +154,7 @@ namespace UAVSim.Tests.PlayMode
             Assert.IsEmpty(errors, string.Join("\n", errors));
         }
 
-        /// <summary>Evidence 4: the send_pcmd formula with the tilt slider at 45: the clamp is MPC_MAN_TILT_MAX, not the slider.</summary>
+        /// <summary>The send_pcmd formula with the tilt slider at 45: the clamp is MPC_MAN_TILT_MAX, not the slider.</summary>
         [UnityTest, Category("Tuning")]
         public IEnumerator Tuning_PcmdCombinedTiltStays15AtSlider45()
         {
@@ -184,7 +184,7 @@ namespace UAVSim.Tests.PlayMode
         }
 
         // -------------------------------------------------------------------------------------
-        // Evidence 2: tilt sweep of the yaw reversal at MaxSpeed 0.5.
+        // Tilt sweep of the yaw reversal at MaxSpeed 0.5.
         // -------------------------------------------------------------------------------------
 
         [UnityTest, Category("Tuning")]
@@ -201,7 +201,7 @@ namespace UAVSim.Tests.PlayMode
         }
 
         // -------------------------------------------------------------------------------------
-        // Evidence 3: each knob moves the flight the expected way.
+        // Each knob moves the flight the expected way.
         // -------------------------------------------------------------------------------------
 
         private struct StopResult { public float cruise, cruiseTilt, stopTime, stopDistance, speedLost05; }
@@ -362,7 +362,7 @@ namespace UAVSim.Tests.PlayMode
                 Report($"INERTIA x{inertia:F1} on {frame.name} (in use {InUse()}): control authority roll {authority.z:F0} pitch {authority.x:F0} yaw {authority.y:F0} rad/s^2 per unit torque; " +
                        $"max tilt {maxTilt:F2} deg, max altitude change {maxAlt:F3} m, crashed {crashed}; stability warnings: {(warnings.Count == 0 ? "none" : string.Join(" / ", warnings))}");
                 Assert.IsFalse(crashed, "crashed");
-                // The peak tilt is reported, not asserted (owner 2026-12-14): with the PX4 stock rate gains the
+                // The peak tilt is reported, not asserted: with the PX4 stock rate gains the
                 // attitude can overshoot the tilt limit at a scaled inertia (measured up to 23.7 deg at 0.5x and
                 // 16.7 deg at 2x), and the peak varies between runs with the launch transient.
                 Assert.Less(maxAlt, 1f, "left its altitude");

@@ -176,7 +176,7 @@ public static class Settings
         Settings.FlightAccHor = PlayerPrefs.HasKey("FlightAccHor")
             ? FlightTuning.ClampOrDefault(PlayerPrefs.GetFloat("FlightAccHor"), FlightTuning.AccHorMin, FlightTuning.AccHorMax, float.NaN)
             : float.NaN;
-        // The drag slider was removed (owner 2026-12-14): drop any value an earlier build saved.
+        // The drag slider was removed: drop any value an earlier build saved.
         PlayerPrefs.DeleteKey(RemovedDragScaleKey);
         Settings.FlightInertiaScale = FlightTuning.ClampOrDefault(PlayerPrefs.GetFloat("FlightInertiaScale", 1f), FlightTuning.InertiaScaleMin, FlightTuning.InertiaScaleMax, 1f);
     }

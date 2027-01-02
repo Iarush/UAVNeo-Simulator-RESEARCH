@@ -9,7 +9,7 @@ using UnityEngine.TestTools;
 namespace UAVSim.Tests.PlayMode
 {
     /// <summary>
-    /// Phase 2 of .plans/real-flight-physics-spec.md: PX4 velocity/position loops, the send_pcmd
+    /// PX4 velocity/position loops, the send_pcmd
     /// path and the removal of the velocity overrides. Uses the flight harness in FlightMotorTests.cs.
     /// </summary>
     public partial class FlightMotorTests

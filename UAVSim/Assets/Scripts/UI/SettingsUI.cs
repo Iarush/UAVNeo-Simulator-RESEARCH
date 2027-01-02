@@ -7,7 +7,7 @@ using UnityEngine.UI;
 public class SettingsUI : MonoBehaviour
 {
     #region Set in Unity Editor
-    // Flight-tuning sliders (.plans/flight-tuning-settings-spec.md), hand-built in Main.unity and
+    // Flight-tuning sliders, hand-built in Main.unity and
     // assigned in the Inspector. Each has a value label. Unassigned sliders are skipped, so the
     // pane keeps working without them. Keyboard/controller flight only; send_pcmd flies defaults.
 

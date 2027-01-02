@@ -8,8 +8,8 @@ using UnityEngine.TestTools;
 namespace UAVSim.Tests.PlayMode
 {
     /// <summary>
-    /// Phase 5 of .plans/real-flight-physics-spec.md: frame-scaled drag (section 4.2 item 6) and the
-    /// stability warnings (section 4.7). Uses the flight harness in FlightMotorTests.cs.
+    /// Frame-scaled drag and the
+    /// stability warnings. Uses the flight harness in FlightMotorTests.cs.
     ///
     /// Frames of other inertias are made from the stock drone by changing its inertia and running
     /// Flight.Start again before arming, so the sweep does not need the mass service.

@@ -8,7 +8,7 @@ using UnityEngine.TestTools;
 namespace UAVSim.Tests.PlayMode
 {
     /// <summary>
-    /// Phase 4 of .plans/real-flight-physics-spec.md: physics takeoff and landing, and the convex
+    /// Physics takeoff and landing, and the convex
     /// MeshCollider ground contact for custom frames. Uses the flight harness in FlightMotorTests.cs.
     /// </summary>
     public partial class FlightMotorTests

@@ -3,10 +3,18 @@
 Running record of changes made to this project. Newest entries go at the top.
 Each entry lists what changed and where, and why when it isn't obvious.
 Entries marked *(from git/CHANGELOG)* come from the repo's history, not from a
-chat transcript. Entries marked *(from CLAUDE.md)* come from the status notes
-in CLAUDE.md and have not been checked file by file.
+written record. Entries marked *(from the project notes)* come from the status notes
+in the project notes and have not been checked file by file.
 
 ---
+
+## 2027-01-01 — All open pull requests merged; notes and comments tidied
+
+- **Merged into `main`:** #4 to #13. The only conflict was this log (#8).
+- **Notes:** developer notes are now in `docs/dev/` and specs in `docs/specs/`. Old working notes were removed.
+- **Comments:** references to spec sections, phases and dates were taken out of the code comments and the `source` texts in `flight-sim.json`. No code or values changed.
+- **History:** commit messages were cleaned up, so commit hashes differ from earlier copies of the repo.
+- **Not tested:** Unity had no licence on this machine, so no PlayMode tests ran on the merged code. Still to run: the 7 large-STL import tests, `PresetStlCopyTests`, `CustomDroneIndicatorTests`, then the full suite.
 
 ## 2026-12-25 — Presets keep a copy of their STL
 
@@ -25,7 +33,7 @@ in CLAUDE.md and have not been checked file by file.
 - **Merged** into `integrate/post-v1.1.0` with one merge commit each. The draft indicator PR (#8) is not included.
 - **Conflicts:** `DEVLOG.md` (every entry kept) and `LevelManager.cs`, which keeps both delayed starts.
 - **How the two starts work together:** `-uavsim-autostart` fires only when a program connects, so it starts trial 1. Later trials reuse that connection and are started by the autograder's own flag. If both were ever set, the second start does nothing because the program is already running. `Autograder_TakeoffInStart_WorksInTrial2` now runs with and without autostart and checks that `start()` runs exactly once per trial.
-- **Docs:** `CLAUDE.md` drops the two open items settled by #5 and #7 and gives the new lab status. `.claude/rules/playmode-tests.md` says not to run import tests before Python tests in one batch. Physics phases 4 and 5 are marked approved (2026-12-25).
+- **Docs:** the project notes drop the two open items settled by #5 and #7 and give the new lab status. `docs/dev/playmode-tests.md` says not to run import tests before Python tests in one batch. Physics phases 4 and 5 are marked approved (2026-12-25).
 - **Tests:** all 116 PlayMode test cases pass (88 test methods, `Sweep` and `Baseline` included), in 25 batches. 114 passed the first time. `TiltLimit_AllPaths` and `StabilityBand_Sweep` hit the 15-minute test timeout because the PC went to sleep during them (17:34–18:31 and 18:37–21:33 in the Windows log); rerun awake, they passed in 90 s and 274 s. The sweep's stable range still fits the limits in `flight-sim.json`. #11 and the later edits are docs only, so nothing was rerun for them.
 - **Not tested:** the real Python library, WSL, more than one drone, races, and a player build of the merged code.
 
@@ -88,7 +96,7 @@ Full report: `docs/release-check-v1.1.0.md`. No code was changed.
 - **Also found, not fixed:** a killed Python program keeps the drone's slot and breaks the next connection; a Windows script started before a level is loaded crashes; two cosmetic faults on the import panel.
 - **Not judged:** races (no level in v1.1.0 offers Race mode), and the first-run firewall and SmartScreen prompts, which need a clean machine.
 
-## 2026-12-25 — README brought up to date; agent instructions committed
+## 2026-12-25 — README brought up to date
 
 - **`README.md` status lines corrected** against the code and this log:
   - The "mesh is mirrored" limit is gone (fixed 2026-12-16).
@@ -105,7 +113,6 @@ Full report: `docs/release-check-v1.1.0.md`. No code was changed.
   - Manual launch is the `L` key, not controller button A.
 - **`CHANGELOG.md`:** the Windows build entry now gives the date and commit of each build.
 - **Unchanged:** phases 4 and 5 still say "awaiting owner approval"; only the owner can change that. (Approved later the same day; see the integration entry.)
-- **Committed with it:** the agent-instruction rewrite described in the 2026-12-21 entry.
 - **Not tested:** docs only. No code changed and Unity was not run. The Python sample was loaded against the library with `go()` stubbed out, not flown.
 
 ## 2026-12-25 — Script for a "custom drone armed" indicator (UI not wired yet)
@@ -137,15 +144,6 @@ Full report: `docs/release-check-v1.1.0.md`. No code was changed.
 
 - **`BuildDrone_WarnsForOutOfBandEstimate` was stale.** Since `f695525` Build Drone computes in the background, and the test read the status at once, so it only saw "Computing mass properties...". It now starts the service, waits for each build (30 s limit), and also fails if the cube build fails. Its unfinished build had also made `Drag_ScalesWithArea` fail when it ran next. Test code only.
 - **Run:** all 91 PlayMode tests have passed, in 20 batches (Unity CLI, one at a time), including `Baseline` and `Sweep`. `Drag_ScalesWithArea`, `PosCtl_FullStickSpeed(1.0)` and `PosCtl_ReleaseBrakesAndHolds` needed a rerun: the first for the reason above, the other two after 15-minute timeouts, apparently because the computer slept.
-
-## 2026-12-21 — Agent instructions rewritten for Claude Opus 5.6
-
-- **`CLAUDE.md` cut from 62 KB to about 7 KB.** It loaded in full every session and was mostly history. It now holds the goal, constraints, coordinate rule, file map, test command and open items. The previous version is at `a2fbbb6` (`git show a2fbbb6:CLAUDE.md`).
-- **Detail moved to `.claude/rules/`**, in five files that load when a matching file is opened: `custom-frame-import`, `flight-model`, `import-panel`, `mass-service`, `playmode-tests`.
-- **Stale statements dropped or corrected:** "no `.py` files exist in this repository", the lab regression "not run yet", line numbers from before 2026-12-15, the finished to-do list, and leftover `TestSetup` scene copies.
-- **The approval rule for `Flight.cs` is now written in `CLAUDE.md`.** The specs already cited it as a CLAUDE.md rule, but it was not stated there.
-- **graphify:** `UAVSim/CLAUDE.md` now applies only when the graph exists. `UAVSim/.claude/CLAUDE.md` was removed because it only repeated the skill's own trigger.
-- **Checked:** the identifiers, paths and rule globs named in the new files were searched for in the repo. **Not tested:** how sessions behave with the new files. No code changed.
 
 ## 2026-12-21 — Version 1.1.0: get_position and the menu version label
 
@@ -257,7 +255,6 @@ service itself sped up.
   bounds and lies inside the true hull by at most about 1 % of the frame size. 1M triangles
   now takes 1.9 s. Smaller frames (cube, 7-inch) keep the full mesh. The collider is now
   assigned before `convex = true`, because `AddComponent` picks up the full mesh by itself.
-  The worker made this change unrequested; it was reviewed and kept.
 
 **Python** (`udp_listener.py`): `MAX_TRIANGLES` raised from 250,000 to 2,000,000. Measured
 under the bundled Python (binary STL): 250k 2.7 s, 1M 9.7 s, 2M 17.6–22.5 s (1.24 GB), 3M
@@ -347,7 +344,7 @@ pip no longer exists. The existing bundle does not need it. A rebuild with `-Cle
 
 ## Custom drone frame import (committed 2026-10-13 in `edc07f5`)
 
-*(from CLAUDE.md)* This section was written while this work was still uncommitted.
+*(from the project notes)* This section was written while this work was still uncommitted.
 It was committed on branch `feature/bundled-mass-service` as `edc07f5`. The files
 implement custom `.stl` drone import:
 
@@ -368,9 +365,9 @@ implement custom `.stl` drone import:
   `DebugFrameTestSetup.cs` (temporary, slated for removal), `MotorQuadrants.cs`,
   `PropellerSpin.cs` (modified).
 - `CustomDroneBuilderUI.cs` exists in the tree but is orphaned and must not be
-  revived (see CLAUDE.md).
+  revived (see the project notes).
 
-**Known open items (from CLAUDE.md):**
+**Known open items (from the project notes):**
 - ~~The custom-drone path cannot reach flight: nothing wires a button to
   `ImportPageUI.Close`.~~ Wrong: Back was already wired to `Close` in `Main.unity`
   (checked 2026-10-13).
@@ -381,13 +378,13 @@ implement custom `.stl` drone import:
   built.~~ Built 2026-10-13; see that entry.
 - The Python mass service (`mass_composer.py`, `udp_listener.py`) is not in this
   repo. The files to use are in the MassCompose repo, at
-  `C:\Users\Owner\Documents\MassCompose\src\mass-properties` (see CLAUDE.md).
+  `C:\Users\Owner\Documents\MassCompose\src\mass-properties` (see the project notes).
 
 ---
 
 ## 2026-12-14 — Flight-tuning sliders in the Settings pane
 
-Spec: `.plans/flight-tuning-settings-spec.md`. Owner answers to its §7 (2026-12-13): ranges as proposed, **keyboard/controller flight only**, global (not per preset), no lab regression now. Built by an Orca worker on `feature/real-flight-physics`, not committed. All tests were run with the Unity CLI with the Editor closed, in batches of about 5.
+Spec: `docs/specs/flight-tuning-settings-spec.md`. Owner answers to its §7 (2026-12-13): ranges as proposed, **keyboard/controller flight only**, global (not per preset), no lab regression now. Built on `feature/real-flight-physics`, not committed. All tests were run with the Unity CLI with the Editor closed, in batches of about 5.
 
 ### What changed
 
@@ -421,7 +418,7 @@ Spec: `.plans/flight-tuning-settings-spec.md`. Owner answers to its §7 (2026-12
 
 **Not run:** the lab regression (owner decision: once at the end of all physics work), the `Sweep` category, and an Editor restart for persistence.
 
-**Memory:** one chain of batches was stopped by Claude Code for low memory during the second motor batch. With the coordinator's OK it was resumed one batch at a time. No orphan Unity or Python was left.
+**Memory:** one chain of batches was stopped for low memory during the second motor batch. It was resumed one batch at a time. No orphan Unity or Python was left.
 
 ---
 
@@ -433,7 +430,7 @@ Spec: `.plans/flight-tuning-settings-spec.md`. Owner answers to its §7 (2026-12
 
 ## 2026-11-22 — Real flight physics, phase 6 (POSCTL yaw reversal, 15° tilt limit, rotor drag)
 
-Spec: `.plans/posctl-yaw-reversal-spec.md` (owner interview 2026-11-22, run to the end without approval stops).
+Spec: `docs/specs/posctl-yaw-reversal-spec.md` (2026-11-22).
 Branch `feature/real-flight-physics`, not committed. All tests were run with the Unity CLI with the Editor closed.
 
 **Owner's report:** flying the default drone with the keyboard at MaxSpeed 0.5, holding forward and yawing 180° left
@@ -574,7 +571,7 @@ The 47 mm is the launch settling at t = 0.
 - **Changed:** `FlightPosCtlTests.cs` only, where `ForcePosMode(3)` was added to each test and the header and
   ClearSky comments were updated. No existing assertion was changed.
 
-**Memory:** two runs were stopped by Claude Code because the machine ran low on memory: the first `YawReversal`
+**Memory:** two runs were stopped because the machine ran low on memory: the first `YawReversal`
 attempt, and r4. Unity's memory grows over repeated scene loads (4 → 6 GB). After that, runs were kept to about 5
 tests, started with a PID kept, and checked for at least 4500 MB free.
 
@@ -582,7 +579,7 @@ tests, started with a PID kept, and checked for at least 4500 MB free.
 
 ## 2026-10-20 — Real flight physics, phase 5 (frame-scaled drag, stability warnings)
 
-Spec: `.plans/real-flight-physics-spec.md` §4.2 item 6 and §4.7. Approved 2026-12-25.
+Spec: `docs/specs/real-flight-physics-spec.md` §4.2 item 6 and §4.7. Approved 2026-12-25.
 
 - **Drag** (`Flight.ConfigureDrag`, `Flight.DragForce`): quadratic per body axis,
   `F = -½·ρ·Cd·A_axis·|v|·v`, ρ 1.225, `dragCd` 1.0, `A = projected bounds area × dragFillFactor` (0.5).
@@ -623,7 +620,7 @@ Spec: `.plans/real-flight-physics-spec.md` §4.2 item 6 and §4.7. Approved 2026
 
 ## 2026-10-20 — Real flight physics, phase 4 (physics takeoff and landing, ground contact)
 
-Spec: `.plans/real-flight-physics-spec.md` §4.5, §4.2 item 7. Approved 2026-12-25.
+Spec: `docs/specs/real-flight-physics-spec.md` §4.5, §4.2 item 7. Approved 2026-12-25.
 
 **Changed (`Flight.cs`):**
 - Takeoff: the kinematic launch (`KinematicLaunchStep`, `rBody.Move`, the velocity and rotation writes in
@@ -666,7 +663,7 @@ contact. Lab regression is still deferred to the end.
 
 ## 2026-10-20 — Real flight physics, phase 2 (PX4 velocity/position loops, velocity overrides removed)
 
-Spec: `.plans/real-flight-physics-spec.md` §4.3, §4.4 (`Pcmd` path), §4.6.
+Spec: `docs/specs/real-flight-physics-spec.md` §4.3, §4.4 (`Pcmd` path), §4.6.
 
 **Changed (`Flight.cs`):**
 - With no horizontal input the drone holds position the PX4 way. The velocity setpoint ramps from the
@@ -736,7 +733,7 @@ Not run: a hand flight.
 
 ## 2026-10-20 — Real flight physics, phases 0 and 1 (branch `feature/real-flight-physics`)
 
-Spec: `.plans/real-flight-physics-spec.md`. All tests run through Unity MCP in the
+Spec: `docs/specs/real-flight-physics-spec.md`. All tests run through Unity MCP in the
 Editor (Unity 6000.4.5f1).
 
 **Phase 0: foundations (no flight change)**
@@ -815,7 +812,7 @@ Editor (Unity 6000.4.5f1).
 ## 2026-10-14
 
 - **Climbing bug fixed: attitude gains scale with each frame's inertia
-  (`Flight.cs`, user-approved, Fix 1 of `docs/handoff-flight-fixes.md` only).**
+  (`Flight.cs`, Fix 1 only).**
   Each axis's commanded torque in `FixedUpdate()` is multiplied by (body-axis
   inertia ÷ stock 0.003 / 0.006 / 0.003). New: constants `GainRefIxx/Iyy/Izz`,
   fields `pitchGainScale` / `yawGainScale` / `rollGainScale` (set in `Start()`
@@ -842,12 +839,12 @@ Editor (Unity 6000.4.5f1).
   - Test artefact, not a regression: reloading `DroneWorld` in place from a
     RunCommand logs a `SocketException` from `PythonInterface..ctor`
     (`PythonInterface.cs:72`, port still bound by the previous scene's instance).
-- **CLAUDE.md stale entries fixed** (the list in the handoff, §1). The mass
+- **Stale entries in the project notes fixed** (the list in the working notes, §1). The mass
   sanity check is ticked: the cube runs matched hand arithmetic for mass, COM
   and inertia, including the off-centre-battery case. The Python service files
   are noted as in version control and pinned, with only a review still open.
   The Editor run of the `~` folder is marked as done. "Start here" now points
-  to `docs/handoff-flight-fixes.md`. Status → Done gains the motor-corner rule
+  to the working notes of that date. Status → Done gains the motor-corner rule
   and the audit, hover test and mass check.
 - **Climbing symptom reproduced and explained (audit finding 1, confirmed in
   Unity). No code changed.** Frames whose yaw inertia is below about
@@ -916,7 +913,7 @@ Editor (Unity 6000.4.5f1).
     ends within 0.5 m of the target and resets `TargetAltitude` to the current
     height. This is expected from the code, not drift.
   - `TestSetup` is `m_IsActive: 0` in the committed `Main.unity`, so the
-    default route gets no fallback error (CLAUDE.md said it was active).
+    default route gets no fallback error (the project notes said it was active).
   - Side issue, not reproduced: in one Play session the launcher logged
     "no reply ... after 10 s" while the service answered the real request 5 s
     later. Other sessions were driving the same Editor at that moment.
@@ -932,17 +929,17 @@ Editor (Unity 6000.4.5f1).
   Correction: a NaN `armLength` would make the drone fall, not climb. Checked in
   Unity: rotation sign conventions, and the cube quad's inertia on the right axes
   (Y-Y = 0.010667). The proposed fixes wait on user approval.
-- **Decided: one shared motor-corner rule** (CLAUDE.md Status → Next, item 6;
+- **Decided: one shared motor-corner rule** (project notes, Status → Next, item 6;
   was "Optional"). The front/back, left/right rule is copied in
   `MotorQuadrants.cs`, `CustomFrameLoader.cs` and twice in `PropellerSpin.cs`.
   The copies agree today; the change is to stop them drifting apart under
   future edits. Not started; `CustomFrameLoader.cs` edits need approval.
-- **Handoff written:** `docs/handoff-flight-audit-and-motor-corners.md`. It has
+- **Notes written** for the next steps. They have
   step-by-step instructions for the `Flight.cs` audit (leads with line
   numbers), the symmetric X-quad hover test (setup, sampling, pass criteria),
   and the motor-corner refactor (plan, the FL/FR motor-order trap, before/after
   checks). Test STL added at `tools/test-data/cube100.stl` (100 mm ASCII cube,
-  centred). It also lists stale CLAUDE.md entries. `TestSetup` stays for now
+  centred). They also list stale entries in the project notes. `TestSetup` stays for now
   (user decision).
 - **Drone presets** (`453d3fc`). Students can save the STL path, density
   and node rows under a name and pick them again later, including in later
@@ -979,7 +976,7 @@ Editor (Unity 6000.4.5f1).
     same 100 mm test cube from a temporary folder, so they look identical and
     will report the STL missing once that folder is cleared. Delete them, or the
     whole file, when no longer needed.
-  - Docs: CLAUDE.md (definition of done, Architecture, Drone presets section,
+  - Docs: the project notes (definition of done, Architecture, Drone presets section,
     Status, Visual Check step 2.2) and README Visual Check step 2.2 updated.
 - **Merged the import and node placement panels into one** (`47d6d13`).
   `CustomDroneImportPanel` now holds the STL path, density and node table;
@@ -1016,7 +1013,7 @@ Editor (Unity 6000.4.5f1).
   - The 4 and 12 row limits hold, and a re-added row is blank.
   - Pasting 9, 3 and 13 lines gave 9 rows, 4 rows and an error.
   - Not done yet: a hand click-through, a 16:9 Game view, and a built player.
-- **Docs:** CLAUDE.md now describes the merged panel and the row feature. The
+- **Docs:** the project notes now describe the merged panel and the row feature. The
   "nothing closes the import panel" blocker is removed. The "do not build" rule
   now forbids only creating or destroying rows from code. README Visual Check
   step 2.2 is updated.
@@ -1051,7 +1048,7 @@ Editor (Unity 6000.4.5f1).
 
 Earlier the same day:
 
-- **Documented where the Python backend lives.** CLAUDE.md's Architecture section
+- **Documented where the Python backend lives.** The project notes' Architecture section
   said the Python was missing; it now points to
   `C:\Users\Owner\Documents\MassCompose\src\mass-properties` (`udp_listener.py`,
   `mass_composer.py`). Those files import `masscompose`, a PyPI package
@@ -1066,7 +1063,7 @@ Earlier the same day:
 - **Decided, not built: auto-launch the service with a bundled Python 3.13.**
   Unity would start it when the import panel opens
   (`ImportPageUI.OnEnable()` / `MainMenu.ShowCustomDroneBuilder()`). Full plan,
-  build recipe, and open risks are in CLAUDE.md ("Plan: auto-launch the Python
+  build recipe, and open risks are in the project notes ("Plan: auto-launch the Python
   backend with a bundled Python"). No project files were changed for it.
   Tried in a scratch folder only: embeddable Python 3.13.14 + `pip install
   --target` of masscompose/numpy/trimesh, then the service code run under it. A

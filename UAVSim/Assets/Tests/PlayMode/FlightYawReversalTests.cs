@@ -11,8 +11,7 @@ using UnityEngine.TestTools;
 namespace UAVSim.Tests.PlayMode
 {
     /// <summary>
-    /// .plans/posctl-yaw-reversal-spec.md (phase 6 of the real-flight-physics work): the keyboard
-    /// yaw reversal the owner reported, the 15 deg tilt limit, rotor drag and the PX4 MPC_POS_MODE 4
+    /// The keyboard yaw reversal, the 15 deg tilt limit, rotor drag and the PX4 MPC_POS_MODE 4
     /// (StickAccelerationXY) port. Uses the flight harness in FlightMotorTests.cs.
     ///
     /// Traces (CSV) go to the folder in the UAVSIM_TRACE_DIR environment variable, or to
@@ -36,7 +35,7 @@ namespace UAVSim.Tests.PlayMode
         {
             if (flight.GetType().GetProperty("HorizontalVelocitySetpoint") != null)
                 return (Vector2)Get(flight, "HorizontalVelocitySetpoint");
-            return (Vector2)Get(flight, "brakeVelocitySetpoint"); // before phase 6
+            return (Vector2)Get(flight, "brakeVelocitySetpoint"); // older Flight.cs
         }
 
         /// <summary>The horizontal acceleration setpoint (feed-forward, world x, z).</summary>
@@ -44,11 +43,11 @@ namespace UAVSim.Tests.PlayMode
         {
             if (flight.GetType().GetProperty("HorizontalAccelerationSetpoint") != null)
                 return (Vector2)Get(flight, "HorizontalAccelerationSetpoint");
-            return (Vector2)Get(flight, "setpointAcceleration"); // before phase 6
+            return (Vector2)Get(flight, "setpointAcceleration"); // older Flight.cs
         }
 
         /// <summary>Forces MPC_POS_MODE for this flight (3 = smoothed velocity, 4 = acceleration based).
-        /// No-op on code from before phase 6, which only had the mode-3 path.</summary>
+        /// No-op on older code, which only had the mode-3 path.</summary>
         private void ForcePosMode(int mode)
         {
             if (flight.GetType().GetField("posMode", AnyMember) != null)
@@ -68,7 +67,7 @@ namespace UAVSim.Tests.PlayMode
         }
 
         /// <summary>
-        /// Spec section 5, phase 0: the reported manoeuvre on the default drone in PosCtl. Forward until
+        /// The yaw reversal on the default drone in PosCtl. Forward until
         /// the speed is steady, then yaw 180 deg holding forward, then hold forward until the speed along
         /// the new heading is steady for 1 s (or 30 s). Writes a CSV trace and reports the metrics.
         /// </summary>
@@ -80,7 +79,7 @@ namespace UAVSim.Tests.PlayMode
 
             if (Mathf.Approximately(maxSpeed, 0.5f) && TiltLimitDeg() < 20f)
             {
-                // Acceptance checks 1, 3 (reversal part) and 5; only meaningful once phase 6 is in.
+                // Acceptance checks 1, 3 (reversal part) and 5.
                 // Check 2 (cruise speed) is CruiseSpeed_AndReversalFromSettledCruise: here the
                 // "2 % for 1 s" rule may start the yaw before mode 4 has reached its steady speed.
                 Assert.LessOrEqual(r.tHalf, 4.0f, "t_half");
@@ -227,7 +226,7 @@ namespace UAVSim.Tests.PlayMode
         }
 
         /// <summary>
-        /// Spec phase 0 "floor": the shortest t_half the physics allows. A point mass with this drone's
+        /// The shortest t_half the physics allows. A point mass with this drone's
         /// mass, body drag (per heading axis) and rotor drag, whose thrust gives at most
         /// g*tan(tilt limit) horizontally, always pushing toward the target velocity. With
         /// followHeading the target is cruise x the heading, which turns at MPC_MAN_Y_MAX to 180 deg;
@@ -431,7 +430,7 @@ namespace UAVSim.Tests.PlayMode
                     for (int j = -20; j <= 20; j++)
                     {
                         float fwd = i / 20f, strafe = j / 20f;
-                        // The formula before phase 6 (Flight.cs FixedUpdate section 5).
+                        // The original send_pcmd formula.
                         float oldPitch = fwd * maxTilt * scale, oldRoll = -strafe * maxTilt * scale;
                         var r = (Vector2)m.Invoke(null, new object[] { fwd, strafe, maxTilt, scale, limit });
                         float mag = Mathf.Sqrt(oldPitch * oldPitch + oldRoll * oldRoll);
